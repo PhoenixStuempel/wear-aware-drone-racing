@@ -6,6 +6,9 @@ import { GATE_OPENING } from './gates.js';
 
 const GRAVITY = 9.81;
 const SPEED = 6; // m/s
+// for the gauges: the sim drone's numbers (sim/params.py), T/W 5 and actions scaled by 0.55 round hover
+const THRUST_TO_WEIGHT = 5;
+const ACTION_SCALE = 0.55;
 
 // gates in flying order (m, y up)
 const GATE_POINTS = [
@@ -34,6 +37,8 @@ export function createScriptedFlight() {
   const bodySide = new THREE.Vector3();
   const attitude = new THREE.Matrix4();
   const fromGate = new THREE.Vector3();
+  const actions = [0, 0, 0, 0];
+  const life = [1, 1, 1, 1]; // no wear in the scripted loop
 
   let lapFraction = 0.92; // partway along the last leg, so gate 0 is still ahead
   let nextGate = 0;
@@ -54,6 +59,12 @@ export function createScriptedFlight() {
     bodyForward.addScaledVector(bodyUp, -bodyForward.dot(bodyUp)).normalize();
     bodySide.crossVectors(bodyForward, bodyUp);
     quaternion.setFromRotationMatrix(attitude.makeBasis(bodyForward, bodyUp, bodySide));
+
+    // the command this would take, all 4 motors alike (no policy here to split it): thrust goes
+    // with rotor speed squared, so speed = sqrt(thrust / max thrust)
+    const thrustShare = thrust.length() / (GRAVITY * THRUST_TO_WEIGHT);
+    const command = (Math.sqrt(Math.min(thrustShare, 1)) - 1 / Math.sqrt(THRUST_TO_WEIGHT)) / ACTION_SCALE;
+    actions.fill(Math.max(-1, Math.min(1, command)));
   }
 
   // passed = crossed the gate's plane going the right way, close enough to the centre
@@ -75,7 +86,7 @@ export function createScriptedFlight() {
     path.getTangentAt(lapFraction, tangent);
     setAttitude();
     checkGate();
-    return { position, quaternion, nextGate };
+    return { position, quaternion, actions, life, spin: null, nextGate };
   }
 
   return { gates, step };

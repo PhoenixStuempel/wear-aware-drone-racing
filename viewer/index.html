@@ -17,6 +17,27 @@
   .controls button:hover { background: #3a3d42; }
   .controls button:focus-visible { outline: 2px solid #2fd07a; outline-offset: 2px; }
   .note { margin-left: 10px; font-weight: 500; color: #5d6168; }
+
+  /* motor gauges, bottom right, laid out like the motors seen from above */
+  .card { background: #fff; border: 1px solid #e1e3e6; border-radius: 10px; box-shadow: 0 1px 2px rgba(20, 22, 26, 0.06), 0 6px 20px rgba(20, 22, 26, 0.07); }
+  .eyebrow { font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #8a8f97; }
+  .gauges { position: fixed; right: 16px; bottom: 16px; padding: 10px 12px 8px; }
+  .dials { display: grid; grid-template-columns: repeat(2, 104px); gap: 0 8px; }
+  .gauge { display: block; width: 104px; height: 104px; }
+  .gauge path { fill: none; stroke-linecap: round; }
+  .gauge-track { stroke: #eceef0; stroke-width: 6; }
+  .gauge-track.thin { stroke-width: 2.5; }
+  .gauge-fill { stroke: #1f2124; stroke-width: 6; }
+  .gauge-strength { stroke: #a9adb4; stroke-width: 2.5; }
+  .gauge-tick { stroke: #cfd2d6; stroke-width: 1.5; }
+  .gauge text { text-anchor: middle; font-family: "Segoe UI", system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+  .gauge-value { fill: #1f2124; font-size: 19px; font-weight: 300; }
+  .gauge-small { fill: #8a8f97; font-size: 8.5px; font-weight: 600; letter-spacing: 0.06em; }
+  .gauges-foot {
+    display: flex; justify-content: space-between; align-items: baseline; margin-top: 2px; padding: 6px 2px 0;
+    border-top: 1px solid #e1e3e6; color: #5d6168; font-size: 12px; font-weight: 400;
+  }
+  .gauges-foot .eyebrow { font-size: 10.5px; }
 </style>
 <script type="importmap">
 {

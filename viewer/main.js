@@ -5,6 +5,7 @@ import { BOX_SIZE, buildArena } from './arena.js';
 import { createScriptedFlight } from './course.js';
 import { buildDrone } from './drone.js';
 import { buildGate } from './gates.js';
+import { createMotorGauges } from './gauges.js';
 
 const MAX_DT = 0.05; // s, so the drone doesn't jump ahead after the tab was hidden
 
@@ -27,6 +28,7 @@ scene.environmentIntensity = 0.25; // tuned with the lights in arena.js
 scene.add(buildArena());
 
 const flight = createScriptedFlight();
+const gauges = createMotorGauges(document.body);
 const gates = flight.gates.map((g) => buildGate(g.position, g.direction));
 scene.add(...gates);
 
@@ -44,6 +46,7 @@ const heading = new THREE.Vector3();
 const moved = new THREE.Vector3();
 
 function showFlight(state) {
+  gauges.update(state.actions, state.life, state.spin);
   drone.root.position.copy(state.position);
   drone.root.quaternion.copy(state.quaternion);
   // only the next 2 gates are shown, so it's obvious which one is next
