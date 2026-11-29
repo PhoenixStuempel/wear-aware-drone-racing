@@ -15,7 +15,6 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 VIEWER_DIR = Path(__file__).resolve().parent
-RUNS_DIR = VIEWER_DIR.parent / "runs"
 
 # usual Windows install spots, if none exist it opens the default browser
 CHROME_PATHS = [
@@ -31,14 +30,6 @@ class ViewerFiles(SimpleHTTPRequestHandler):
         **SimpleHTTPRequestHandler.extensions_map,
         ".js": "text/javascript",
     }
-
-    def translate_path(self, path):
-        # /runs/... comes from the repo's runs folder, so the viewer can replay recorded flights
-        if path.startswith("/runs/"):
-            target = (RUNS_DIR / path.split("?")[0][len("/runs/") :]).resolve()
-            # no climbing out of runs/ with ../
-            return str(target) if target.is_relative_to(RUNS_DIR.resolve()) else str(RUNS_DIR / "missing")
-        return super().translate_path(path)
 
     def end_headers(self):
         # no caching: otherwise Chrome keeps running an old main.js after the code changes
