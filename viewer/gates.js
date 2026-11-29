@@ -63,16 +63,22 @@ frameGeometry.translate(0, 0, -0.04);
 const frameMaterial = new THREE.MeshPhysicalMaterial({
   color: 0x2a2c30, roughness: 0.5, clearcoat: 0.25, clearcoatRoughness: 0.4, envMapIntensity: 0.5,
 });
-// lookAt points the gate's +z the way you're meant to fly through, so coming in the right way
-// you see the back faces (green) and the wrong way the front faces (red)
+// the gate's +z is the way you're meant to fly through, so coming in the right way you see the
+// back faces (green) and the wrong way the front faces (red)
 const entrySide = new THREE.MeshBasicMaterial({ color: 0x2fd07a, side: THREE.BackSide });
 const wrongSide = new THREE.MeshBasicMaterial({ color: 0xe5484d, side: THREE.FrontSide });
 
-// direction is the unit vector you fly through it along
-export function buildGate(position, direction) {
+// direction is the unit vector you fly through it along. across (optional) runs along one side
+// of the square, which sets its roll; without it the gate stands upright
+export function buildGate(position, direction, across) {
   const gate = new THREE.Group();
   gate.position.copy(position);
-  gate.lookAt(position.clone().add(direction));
+  if (across) {
+    const up = new THREE.Vector3().crossVectors(direction, across);
+    gate.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(across, up, direction));
+  } else {
+    gate.lookAt(position.clone().add(direction));
+  }
 
   const frame = new THREE.Mesh(frameGeometry, frameMaterial);
   frame.castShadow = true;

@@ -6,6 +6,7 @@ import { createScriptedFlight } from './course.js';
 import { buildDrone } from './drone.js';
 import { buildGate } from './gates.js';
 import { createMotorGauges } from './gauges.js';
+import { createLive } from './live.js';
 
 const MAX_DT = 0.05; // s, so the drone doesn't jump ahead after the tab was hidden
 
@@ -27,10 +28,20 @@ scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnviron
 scene.environmentIntensity = 0.25; // tuned with the lights in arena.js
 scene.add(buildArena());
 
-const flight = createScriptedFlight();
+// ?live: a trained policy flying for real (python -m racing.live runs/<run> serves this),
+// otherwise the scripted loop
+const live = new URLSearchParams(location.search).has('live');
+const flight = live ? await createLive() : createScriptedFlight();
+const note = document.querySelector('.note');
 const gauges = createMotorGauges(document.body);
-const gates = flight.gates.map((g) => buildGate(g.position, g.direction));
-scene.add(...gates);
+let gates = [];
+
+function setGates(list) {
+  scene.remove(...gates);
+  gates = list.map((g) => buildGate(g.position, g.direction, g.across));
+  scene.add(...gates);
+}
+setGates(live ? flight.current.gates : flight.gates);
 
 const drone = buildDrone();
 scene.add(drone.root);
@@ -46,12 +57,23 @@ const heading = new THREE.Vector3();
 const moved = new THREE.Vector3();
 
 function showFlight(state) {
+  if (flight.changed) {
+    // live: a gate was passed or a new race started
+    setGates(flight.current.gates);
+    flight.changed = false;
+  }
+  if (live) {
+    const r = flight.race;
+    note.textContent = `Trained policy, live  ·  race ${r.number}  ·  ${r.passed} gates  ·  ${r.seconds.toFixed(1)} / ${r.settings.seconds} s`;
+  }
   gauges.update(state.actions, state.life, state.spin);
   drone.root.position.copy(state.position);
   drone.root.quaternion.copy(state.quaternion);
-  // only the next 2 gates are shown, so it's obvious which one is next
+  // only the next 2 gates are shown, so it's obvious which one is next. Live only ever has those
+  // two; the scripted loop has them all and wraps round to gate 0
+  const after = (state.nextGate + 1) % gates.length;
   gates.forEach((gate, i) => {
-    gate.visible = i === state.nextGate || i === (state.nextGate + 1) % gates.length;
+    gate.visible = live || i === state.nextGate || i === after;
   });
 }
 
