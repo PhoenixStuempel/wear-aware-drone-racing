@@ -6,36 +6,118 @@
 <title>Wear-aware drone racing</title>
 <link rel="icon" href="data:,">
 <style>
-  html, body { height: 100%; margin: 0; background: #e4e6e9; }
-  body { font: 600 14px "Segoe UI", system-ui, sans-serif; color: #26282c; }
+  :root {
+    --bg: #e4e6e9;
+    --ink: #1f2124;
+    --ink-2: #5d6168;
+    --ink-3: #8a8f97;
+    --line: #e1e3e6;
+    --line-2: #cfd2d6;
+    --surface: #ffffff;
+    --surface-2: #f4f5f6;
+    --green: #2fd07a; /* the gate green */
+    --shadow: 0 1px 2px rgba(20, 22, 26, 0.06), 0 6px 20px rgba(20, 22, 26, 0.07);
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; background: var(--bg); }
+  body { font: 400 13px/1.4 "Segoe UI", system-ui, sans-serif; color: var(--ink); font-variant-numeric: tabular-nums; }
+  button, input { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+  [hidden] { display: none !important; }
   #stage { height: 100%; overflow: hidden; }
   #stage canvas { display: block; width: 100%; height: 100%; }
   #stage p { margin: 0; padding: 24px; }
-  .controls { position: fixed; top: 14px; left: 14px; display: flex; gap: 6px; align-items: center; }
-  .controls button { padding: 10px 14px; border: 0; background: #26282c; color: #fff; font: inherit; cursor: pointer; }
-  .controls button[aria-pressed="false"] { background: #5d6168; }
-  .controls button:hover { background: #3a3d42; }
-  .controls button:focus-visible { outline: 2px solid #2fd07a; outline-offset: 2px; }
-  .note { margin-left: 10px; font-weight: 500; color: #5d6168; }
+
+  .muted { color: var(--ink-2); }
+  .faint { color: var(--ink-3); }
+  .eyebrow { font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-3); }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); }
+
+  /* controls */
+  .seg { display: inline-flex; padding: 2px; border-radius: 7px; background: var(--surface-2); border: 1px solid var(--line); }
+  .seg button { border: 0; background: none; padding: 5px 12px; border-radius: 5px; color: var(--ink-2); font-weight: 500; }
+  .seg button[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08); }
+  .btn { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line-2); background: var(--surface); border-radius: 6px; padding: 6px 12px; font-weight: 500; }
+  .btn:hover, .btn[aria-expanded="true"] { background: var(--surface-2); }
+  .btn.primary { background: var(--ink); border-color: var(--ink); color: #fff; }
+  .btn.primary:hover { background: #3a3d42; }
+  .btn:disabled { opacity: 0.45; cursor: default; }
+  .icon-btn { border: 0; background: none; padding: 3px; border-radius: 5px; color: var(--ink-3); }
+  .icon-btn:hover { background: var(--surface-2); color: var(--ink); }
+  .icon { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; display: block; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 30px; }
+  .switch { position: relative; width: 32px; height: 18px; border: 0; border-radius: 9px; background: var(--line-2); padding: 0; flex: none; }
+  .switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; transition: transform 0.15s ease; }
+  .switch[aria-checked="true"] { background: var(--ink); }
+  .switch[aria-checked="true"]::after { transform: translateX(14px); }
+  .slider { display: grid; gap: 4px; }
+  .slider .head { display: flex; justify-content: space-between; gap: 10px; }
+  .slider output { font-weight: 600; }
+  input[type="range"] { width: 100%; margin: 0; accent-color: var(--ink); }
+  .link { border: 0; background: none; padding: 0; margin-left: 8px; color: var(--ink-2); text-decoration: underline; text-underline-offset: 2px; }
+  .link:disabled { color: var(--ink-3); text-decoration: none; cursor: default; }
+  .bar { height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 0; background: var(--ink); }
+  .kv { color: var(--ink-3); white-space: nowrap; }
+  .kv b { color: var(--ink); font-weight: 600; margin-left: 4px; }
+
+  /* left: the race, then the training graphs */
+  .left { position: fixed; top: 14px; left: 14px; width: 340px; display: grid; gap: 10px; }
+  .info { padding: 10px 14px 12px; display: grid; gap: 8px; }
+  .info .head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+  .info .head b { font-weight: 600; }
+  .info .race { display: flex; align-items: baseline; gap: 10px; }
+  .info .race strong { font-size: 20px; font-weight: 600; line-height: 1.1; }
+  .info .race .faint { margin-left: auto; }
+  .info .nums { display: flex; gap: 16px; }
+
+  .training { padding: 10px 14px 12px; display: grid; gap: 8px; }
+  .training .head { display: flex; align-items: center; gap: 8px; }
+  .training .head .faint { margin-right: auto; }
+  .training .icon-btn svg { transition: transform 0.15s ease; }
+  .training.closed .icon-btn svg { transform: rotate(-90deg); }
+  .training.closed .body { display: none; }
+  .training .body { display: grid; gap: 8px; }
+  .training h2 { margin: 2px 0 0; font-size: 12px; font-weight: 600; }
+  .chart { position: relative; }
+  .chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+  .chart-grid { stroke: var(--line); stroke-width: 1; }
+  .chart-axis { fill: var(--ink-3); font-size: 10px; }
+  .chart-line { fill: none; stroke: var(--ink); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+  .chart-marker { stroke: var(--green); stroke-width: 1.5; stroke-dasharray: 3 3; }
+  .chart-marker-dot { fill: var(--green); stroke: var(--surface); stroke-width: 2; }
+  .chart-marker-text { fill: var(--ink-2); font-size: 10px; font-weight: 600; }
+  .chart-cross { stroke: var(--ink-3); stroke-width: 1; }
+  .chart-cross-dot { fill: var(--ink); stroke: var(--surface); stroke-width: 2; }
+  .chart-tip {
+    position: absolute; pointer-events: none; transform: translateX(-50%); white-space: nowrap;
+    background: var(--ink); color: #fff; border-radius: 5px; padding: 4px 7px; font-size: 11.5px; line-height: 1.3;
+  }
+
+  /* right: camera and settings */
+  .tools { position: fixed; top: 14px; right: 14px; padding: 6px; display: flex; gap: 6px; align-items: center; }
+  .settings { position: fixed; top: 64px; right: 14px; width: 320px; padding: 14px 16px; display: grid; gap: 12px; }
+  .settings hr { border: 0; border-top: 1px solid var(--line); margin: 2px 0; }
+  .settings footer { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+  .settings footer .muted { margin-right: auto; font-size: 12px; }
 
   /* motor gauges, bottom right, laid out like the motors seen from above */
-  .card { background: #fff; border: 1px solid #e1e3e6; border-radius: 10px; box-shadow: 0 1px 2px rgba(20, 22, 26, 0.06), 0 6px 20px rgba(20, 22, 26, 0.07); }
-  .eyebrow { font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #8a8f97; }
   .gauges { position: fixed; right: 16px; bottom: 16px; padding: 10px 12px 8px; }
   .dials { display: grid; grid-template-columns: repeat(2, 104px); gap: 0 8px; }
   .gauge { display: block; width: 104px; height: 104px; }
   .gauge path { fill: none; stroke-linecap: round; }
   .gauge-track { stroke: #eceef0; stroke-width: 6; }
   .gauge-track.thin { stroke-width: 2.5; }
-  .gauge-fill { stroke: #1f2124; stroke-width: 6; }
+  .gauge-fill { stroke: var(--ink); stroke-width: 6; }
   .gauge-strength { stroke: #a9adb4; stroke-width: 2.5; }
-  .gauge-tick { stroke: #cfd2d6; stroke-width: 1.5; }
+  .gauge-tick { stroke: var(--line-2); stroke-width: 1.5; }
   .gauge text { text-anchor: middle; font-family: "Segoe UI", system-ui, sans-serif; font-variant-numeric: tabular-nums; }
-  .gauge-value { fill: #1f2124; font-size: 19px; font-weight: 300; }
-  .gauge-small { fill: #8a8f97; font-size: 8.5px; font-weight: 600; letter-spacing: 0.06em; }
+  .gauge-value { fill: var(--ink); font-size: 19px; font-weight: 300; }
+  .gauge-small { fill: var(--ink-3); font-size: 8.5px; font-weight: 600; letter-spacing: 0.06em; }
   .gauges-foot {
     display: flex; justify-content: space-between; align-items: baseline; margin-top: 2px; padding: 6px 2px 0;
-    border-top: 1px solid #e1e3e6; color: #5d6168; font-size: 12px; font-weight: 400;
+    border-top: 1px solid var(--line); color: var(--ink-2); font-size: 12px;
   }
   .gauges-foot .eyebrow { font-size: 10.5px; }
 </style>
@@ -49,14 +131,70 @@
 </script>
 </head>
 <body>
-<main id="stage" aria-label="A quadcopter flying a loop of gates inside a 10 metre box. Drag to orbit, scroll to zoom.">
+<main id="stage" aria-label="A quadcopter racing through gates inside a 10 metre box. Drag to orbit, scroll to zoom.">
   <p>The viewer didn't start. Run <code>python viewer/serve.py</code> and open the address it prints (it won't work opened straight from the file).</p>
 </main>
-<div class="controls" role="group" aria-label="Camera">
-  <button type="button" data-camera="tracking" aria-pressed="true">Tracking cam</button>
-  <button type="button" data-camera="free" aria-pressed="false">Free cam</button>
-  <span class="note">Scripted flight, not a trained agent</span>
+
+<div class="left">
+  <!-- the race -->
+  <section class="card info" aria-label="Race">
+    <div class="head"><b id="run">Scripted flight</b><span class="faint" id="checkpoint">not a trained agent</span></div>
+    <div class="race" data-live hidden>
+      <strong>Race <span id="race-number"></span></strong>
+      <span class="muted"><span id="race-gates"></span> gates</span>
+      <span class="faint" id="race-clock"></span>
+    </div>
+    <div class="bar" data-live hidden><i id="race-progress"></i></div>
+    <div class="nums" data-live hidden>
+      <span class="kv">Last<b id="race-last"></b></span>
+      <span class="kv">Mean<b id="race-mean"></b></span>
+      <span class="kv">Wear<b id="race-wear"></b></span>
+    </div>
+  </section>
+
+  <!-- the run's test results, live only -->
+  <section class="card training" id="training" aria-label="Training" hidden>
+    <div class="head">
+      <span class="eyebrow">Training</span>
+      <span class="faint" id="training-span"></span>
+      <button type="button" class="icon-btn" id="training-toggle" aria-expanded="true" aria-label="Hide training graphs">
+        <svg class="icon" viewBox="0 0 16 16"><path d="M4 6l4 4 4-4"/></svg>
+      </button>
+    </div>
+    <div class="body">
+      <h2>Gates per race</h2>
+      <div class="chart" id="chart-gates"></div>
+      <h2>Races that crashed</h2>
+      <div class="chart" id="chart-crashed"></div>
+    </div>
+  </section>
 </div>
+
+<div class="card tools">
+  <div class="seg" role="group" aria-label="Camera">
+    <button type="button" data-camera="tracking" aria-pressed="true">Tracking cam</button>
+    <button type="button" data-camera="free" aria-pressed="false">Free cam</button>
+  </div>
+  <button type="button" class="btn" id="settings-button" aria-expanded="false" aria-controls="settings" data-live hidden>
+    <svg class="icon" viewBox="0 0 16 16"><path d="M2 4.5h7M12 4.5h2M2 11.5h2M7 11.5h7"/><circle cx="10.5" cy="4.5" r="1.5"/><circle cx="5.5" cy="11.5" r="1.5"/></svg>Settings
+  </button>
+</div>
+
+<!-- live only. Changes wait for Apply, which starts one new race with them -->
+<section class="card settings" id="settings" aria-label="Settings" hidden>
+  <div class="slider">
+    <div class="head"><label for="seconds">Race length</label><span><output for="seconds"></output><button type="button" class="link" data-default="seconds">Reset</button></span></div>
+    <input type="range" id="seconds" min="5" max="60" step="5">
+  </div>
+  <div class="row"><span id="wear-label">Motor wear</span><button type="button" class="switch" role="switch" id="wear" aria-labelledby="wear-label" aria-checked="false"></button></div>
+  <div class="slider" id="rate-row">
+    <div class="head"><label for="rate">Wear rate</label><span><output for="rate"></output><button type="button" class="link" data-default="rate">Reset</button></span></div>
+    <input type="range" id="rate" min="0" max="0.2" step="0.005">
+  </div>
+  <hr>
+  <footer><span class="muted">Applying starts a new race</span><button type="button" class="btn" id="settings-cancel">Cancel</button><button type="button" class="btn primary" id="settings-apply">Apply</button></footer>
+</section>
+
 <script type="module" src="main.js"></script>
 </body>
 </html>

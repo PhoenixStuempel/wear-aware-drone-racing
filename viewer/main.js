@@ -4,9 +4,10 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { BOX_SIZE, buildArena } from './arena.js';
 import { createScriptedFlight } from './course.js';
 import { buildDrone } from './drone.js';
+import { drawLineChart } from './charts.js';
 import { buildGate } from './gates.js';
 import { createMotorGauges } from './gauges.js';
-import { createLive } from './live.js';
+import { createLive, fetchInfo } from './live.js';
 
 const MAX_DT = 0.05; // s, so the drone doesn't jump ahead after the tab was hidden
 
@@ -32,7 +33,7 @@ scene.add(buildArena());
 // otherwise the scripted loop
 const live = new URLSearchParams(location.search).has('live');
 const flight = live ? await createLive() : createScriptedFlight();
-const note = document.querySelector('.note');
+const $ = (id) => document.getElementById(id);
 const gauges = createMotorGauges(document.body);
 let gates = [];
 
@@ -62,10 +63,7 @@ function showFlight(state) {
     setGates(flight.current.gates);
     flight.changed = false;
   }
-  if (live) {
-    const r = flight.race;
-    note.textContent = `Trained policy, live  ·  race ${r.number}  ·  ${r.passed} gates  ·  ${r.seconds.toFixed(1)} / ${r.settings.seconds} s`;
-  }
+  if (live) showRace(flight.race);
   gauges.update(state.actions, state.life, state.spin);
   drone.root.position.copy(state.position);
   drone.root.quaternion.copy(state.quaternion);
@@ -93,6 +91,121 @@ function wholeBox() {
   const halfFov = THREE.MathUtils.degToRad(camera.fov / 2);
   const fit = Math.min(halfFov, Math.atan(Math.tan(halfFov) * camera.aspect)); // narrower side
   return new THREE.Vector3(1, 0.75, 1.3).normalize().multiplyScalar((radius / Math.sin(fit)) * 1.05);
+}
+
+// race card, live only. Last and mean only count races that ran until the end or crashed
+function showRace(r) {
+  const s = r.settings;
+  $('race-number').textContent = r.number;
+  $('race-gates').textContent = r.passed;
+  $('race-clock').textContent = `${r.seconds.toFixed(1)} / ${s.seconds} s`;
+  $('race-progress').style.width = `${Math.min(100, (100 * r.seconds) / s.seconds)}%`;
+  $('race-last').textContent = r.last ? `${r.last.gates}${r.last.crashed ? ', crashed' : ''}` : '–';
+  $('race-last').title = r.last?.crashed ? `hit the ${r.last.why}` : '';
+  $('race-mean').textContent = r.mean === null ? '–' : r.mean.toFixed(1);
+  $('race-wear').textContent = s.wear ? `on, ${Number(s.rate).toFixed(3)}` : 'off';
+}
+
+// training graphs, live only: the run's test results, with the checkpoint that's flying marked.
+// Fetched again every minute, so a run that's still training keeps growing
+async function showTraining() {
+  let info;
+  try {
+    info = await fetchInfo();
+  } catch (e) {
+    console.error(e);
+    return;
+  }
+  const name = info.checkpoint.replace(/\.pt$/, '');
+  $('run').textContent = info.run.replace(/^\d{4}-\d\d-\d\d_\d{4}_/, ''); // runs/<date>_<time>_<name>
+  $('run').title = info.run;
+  $('checkpoint').textContent = name;
+  const t = info.training;
+  if (!t) return;
+  $('training').hidden = false;
+  const last = t.update.length - 1;
+  $('training-span').textContent = `${t.hours[last].toFixed(1)} h, ${t.update[last].toLocaleString()} updates`;
+  const marker = { update: info.iteration, label: name };
+  const common = { x: t.hours, updates: t.update, marker };
+  drawLineChart($('chart-gates'), {
+    ...common,
+    y: t.gates,
+    max: Math.max(10, Math.ceil(Math.max(...t.gates) / 10) * 10),
+    format: (v) => `${v.toFixed(1)} gates`,
+    title: 'Gates per test race over training',
+  });
+  drawLineChart($('chart-crashed'), {
+    ...common,
+    y: t.crashed,
+    max: 100,
+    unit: '%',
+    format: (v) => `${v.toFixed(1)}% crashed`,
+    title: 'Share of test races that crashed over training',
+  });
+}
+
+// settings, live only. Changes wait in a draft until Apply, which starts one new race with them
+function setUpSettings() {
+  const panel = $('settings');
+  const button = $('settings-button');
+  const seconds = $('seconds');
+  const rate = $('rate');
+  const wear = $('wear');
+  let draft = null;
+
+  const show = () => {
+    const now = flight.current.settings;
+    seconds.value = draft.seconds;
+    document.querySelector('output[for="seconds"]').textContent = `${draft.seconds} s`;
+    wear.setAttribute('aria-checked', String(draft.wear));
+    rate.value = draft.rate;
+    rate.disabled = !draft.wear;
+    $('rate-row').style.opacity = draft.wear ? 1 : 0.45;
+    document.querySelector('output[for="rate"]').textContent = draft.rate.toFixed(3);
+    document.querySelector('[data-default="seconds"]').disabled = draft.seconds === now.default_seconds;
+    document.querySelector('[data-default="rate"]').disabled = !draft.wear || draft.rate === now.default_rate;
+    $('settings-apply').disabled = draft.seconds === now.seconds && draft.wear === now.wear && draft.rate === now.rate;
+  };
+  const open = (yes) => {
+    if (yes) {
+      const { seconds, wear, rate } = flight.current.settings;
+      draft = { seconds, wear, rate };
+      show();
+    }
+    panel.hidden = !yes;
+    button.setAttribute('aria-expanded', String(yes));
+  };
+
+  button.addEventListener('click', () => open(panel.hidden));
+  addEventListener('keydown', (e) => e.key === 'Escape' && open(false));
+  seconds.addEventListener('input', () => { draft.seconds = Number(seconds.value); show(); });
+  rate.addEventListener('input', () => { draft.rate = Number(rate.value); show(); });
+  wear.addEventListener('click', () => { draft.wear = !draft.wear; show(); });
+  document.querySelector('[data-default="seconds"]').addEventListener('click', () => {
+    draft.seconds = flight.current.settings.default_seconds;
+    show();
+  });
+  document.querySelector('[data-default="rate"]').addEventListener('click', () => {
+    draft.rate = flight.current.settings.default_rate;
+    show();
+  });
+  $('settings-cancel').addEventListener('click', () => open(false));
+  $('settings-apply').addEventListener('click', async () => {
+    await flight.configure(draft);
+    open(false);
+  });
+}
+
+if (live) {
+  for (const e of document.querySelectorAll('[data-live]')) e.hidden = false;
+  setUpSettings();
+  showTraining();
+  setInterval(showTraining, 60_000);
+  $('training-toggle').addEventListener('click', (e) => {
+    const closed = $('training').classList.toggle('closed');
+    e.currentTarget.setAttribute('aria-expanded', String(!closed));
+    e.currentTarget.setAttribute('aria-label', closed ? 'Show training graphs' : 'Hide training graphs');
+  });
 }
 
 // camera buttons. Each mode remembers where you left it: tracking as an offset from the drone,
