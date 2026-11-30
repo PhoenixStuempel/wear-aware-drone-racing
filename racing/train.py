@@ -3,6 +3,7 @@ logging, evaluation and saving.
 
     python -m racing.train --name first --minutes 10
     python -m racing.train --name tuned --minutes 30 --from runs/<run>/checkpoints/model_3100.pt
+    python -m racing.train --name seed1 --seed 1 --updates 8000
 
 Everything lands in runs/<date>_<name>/:
     config.json         every setting, the git commit, library versions, GPU
@@ -151,7 +152,8 @@ def evaluate(policy, normalizer, env, seed):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--name", default="run")
-    ap.add_argument("--minutes", type=float, default=10.0, help="stop after this much wall time")
+    ap.add_argument("--minutes", type=float, help="wall time budget (default 10, none with --updates)")
+    ap.add_argument("--updates", type=int, help="stop after this update, model_<N>.pt is the last")
     ap.add_argument("--envs", type=int, default=4096)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--wear-rate", type=float, default=0.0, help="life lost per second at full speed")
@@ -161,6 +163,8 @@ def main():
     ap.add_argument("--save-every", type=int, default=100)
     ap.add_argument("--from", dest="start_from", help="checkpoint to carry on training from")
     args = ap.parse_args()
+    # an update count compares runs better than wall time, which moves with whatever else the GPU is doing
+    budget = args.minutes if args.minutes is not None else (math.inf if args.updates is not None else 10.0)
 
     device = "cuda"
     torch.manual_seed(args.seed)
@@ -204,13 +208,15 @@ def main():
         policy.load_state_dict(ckpt["policy"])
         normalizer.load_state_dict(ckpt["normalizer"])
         ppo.optimizer.load_state_dict(ckpt["optimizer"])
+        ppo.learning_rate = ppo.optimizer.param_groups[0]["lr"]  # the adaptive rate it reached, not 1e-3
         it = ckpt["iteration"]
         config["started_from"] = {"checkpoint": args.start_from, "iteration": it}
         (run / "config.json").write_text(json.dumps(config, indent=2))
 
     updates_log, eval_log = CsvLog(run / "updates.csv"), CsvLog(run / "eval.csv")
     episodes_log = CsvLog(run / "episodes.csv.gz", compress=True)
-    print(f"run: {run}\nobs {obs.shape[1]}, envs {args.envs}, budget {args.minutes} min", flush=True)
+    until = f"update {args.updates}" if args.updates is not None else f"{budget} min"
+    print(f"run: {run}\nobs {obs.shape[1]}, envs {args.envs}, until {until}", flush=True)
 
     def save(name, it):
         torch.save(
@@ -226,7 +232,7 @@ def main():
 
     obs = normalizer(obs)
     start = time.time()
-    while time.time() - start < args.minutes * 60:
+    while time.time() - start < budget * 60 and (args.updates is None or it <= args.updates):
         t0 = time.time()
         # rollout
         policy.train()
