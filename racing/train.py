@@ -44,7 +44,7 @@ PPO_SETTINGS = dict(
     num_learning_epochs=5,
     num_mini_batches=4,  # few big minibatches, the update is the slow part on a GPU
     clip_param=0.2,
-    gamma=0.995,  # looks ~4 s ahead at 50 Hz (0.99 was ~2 s): wear only costs later on
+    gamma=0.999,  # looks ~20 s ahead at 50 Hz, a whole race. 0.995 (~4 s) never saw wear's later cost
     lam=0.95,
     value_loss_coef=1.0,
     entropy_coef=0.005,
@@ -220,9 +220,11 @@ def main():
     ap.add_argument("--eval-envs", type=int, default=512)
     ap.add_argument("--save-every", type=int, default=100)
     ap.add_argument("--from", dest="start_from", help="checkpoint to carry on training from")
+    ap.add_argument("--gamma", type=float, default=PPO_SETTINGS["gamma"], help="discount factor")
     args = ap.parse_args()
     # an update count compares runs better than wall time, which moves with whatever else the GPU is doing
     budget = args.minutes if args.minutes is not None else (math.inf if args.updates is not None else 10.0)
+    ppo_settings = {**PPO_SETTINGS, "gamma": args.gamma}
 
     device = "cuda"
     torch.manual_seed(args.seed)
@@ -238,7 +240,7 @@ def main():
         "args": vars(args),
         "race": cfg.to_dict(),
         "policy": POLICY,
-        "ppo": PPO_SETTINGS,
+        "ppo": ppo_settings,
         "steps_per_env": STEPS_PER_ENV,
         "bounds_coef": BOUNDS_COEF,
         "eval_seed": EVAL_SEED,
@@ -258,7 +260,7 @@ def main():
         obs.shape[1], obs.shape[1], env.num_actions, entropy_coef=PPO_SETTINGS["entropy_coef"], **POLICY
     ).to(device)
     normalizer = EmpiricalNormalization(shape=[obs.shape[1]], until=1.0e8).to(device)
-    ppo = PPO(policy, device=device, **PPO_SETTINGS)
+    ppo = PPO(policy, device=device, **ppo_settings)
     ppo.init_storage("rl", env.num_envs, STEPS_PER_ENV, [obs.shape[1]], [obs.shape[1]], [env.num_actions])
     it = 0
     if args.start_from:
