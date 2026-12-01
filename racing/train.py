@@ -32,7 +32,7 @@ import torch
 from rsl_rl.algorithms import PPO
 from rsl_rl.modules import ActorCritic, EmpiricalNormalization
 
-from racing.env import END_NAMES, EPISODE_COLUMNS, REWARD_TERMS, RaceConfig, RaceEnv
+from racing.env import END_NAMES, END_TIMEOUT, EPISODE_COLUMNS, REWARD_TERMS, RaceConfig, RaceEnv
 from sim.params import DroneParams
 
 REPO = Path(__file__).resolve().parents[1]
@@ -88,6 +88,10 @@ def git_state():
     return {"commit": run("git", "rev-parse", "HEAD"), "dirty": bool(run("git", "status", "--porcelain"))}
 
 
+WORN = 0.3  # a motor under this much life counts as nearly worn out
+PHASES = 4  # the test's pacing numbers split the race into this many equal parts
+
+
 def episode_stats(eps, prefix="", hz=50):
     """Averages over a batch of finished episodes (rows as in EPISODE_COLUMNS). An empty batch
     still gives every key (as NaN) so the CSV columns never change."""
@@ -106,6 +110,10 @@ def episode_stats(eps, prefix="", hz=50):
         "mean_spin": col["mean_spin"].mean().item(),  # rad/s, yaw
         "max_spin": col["max_spin"].mean().item(),
         "mean_life_used": col["life_used"].mean().item(),
+        "mean_life_spread": col["life_spread"].mean().item(),  # most minus least worn motor at the end
+        "high_speed_share": col["high_speed"].mean().item(),  # motor time above HIGH_SPEED of max
+        # crashed with a motor nearly worn out, rather than an ordinary flying mistake
+        "crash_worn": ((col["end"] != END_TIMEOUT) & (col["min_life"] < WORN)).float().mean().item(),
     }
     for k, name in enumerate(END_NAMES):
         out[f"end_{name}"] = (col["end"] == k).float().mean().item()
@@ -136,17 +144,48 @@ class CsvLog:
 @torch.no_grad()
 def evaluate(policy, normalizer, env, seed):
     """Mean action (no sampling) on the same courses every time. Each env's first episode only,
-    otherwise quick crashers would count several times."""
+    otherwise quick crashers would count several times.
+
+    Also pacing: the race split into PHASES equal parts, with the speed, gates per second and
+    rotor speed in each (over drones still on their first race) and the lowest motor's life at
+    the end of each. A late push, or saving life early to spend later, shows up here."""
     env.gen.manual_seed(seed)
     env._finished = []
+    env.record = True  # last_state = each step before any reset, so a drone's last step counts too
     obs, _ = env.reset()
-    for _ in range(env.max_episode_length):
-        obs, _, _, _ = env.step(policy.act_inference(normalizer(obs)))
+    steps, hz, dev = env.max_episode_length, env.cfg.drone.control_hz, env.device
+    top = env.cfg.drone.max_rotor_speed
+    first = torch.ones(env.num_envs, dtype=torch.bool, device=dev)  # still on its first race
+    pace = torch.zeros(PHASES, 4, device=dev)  # speed, gates, rotor share, drone-steps
+    life = torch.zeros(PHASES, 2, device=dev)  # lowest motor life summed, drones
+    for t in range(steps):
+        passed_before = env.gates_passed.clone()
+        obs, _, done, _ = env.step(policy.act_inference(normalizer(obs)))
+        k = t * PHASES // steps
+        s = env.last_state
+        # a gate passed on a race's last step is missed (the count has reset), rare enough to ignore
+        passed = (env.gates_passed - passed_before).clamp(min=0) * ~done.bool()
+        pace[k, 0] += (s[:, 3:6].norm(dim=-1) * first).sum()
+        pace[k, 1] += (passed * first).sum()
+        pace[k, 2] += ((s[:, 13:17] / top).mean(-1) * first).sum()
+        pace[k, 3] += first.sum()
+        if (t + 1) * PHASES % steps == 0:  # last step of a part
+            life[k] += torch.stack([(s[:, 17:21].min(-1).values * first).sum(), first.sum().float()])
+        first &= ~done.bool()
+    env.record = False
     first = {}
     for row in env.pop_episodes():  # time order, so setdefault keeps each env's first
         first.setdefault(int(row[0]), row)
     rows = torch.stack(list(first.values())) if first else torch.zeros(0, len(EPISODE_COLUMNS))
-    return episode_stats(rows, prefix="eval_", hz=env.cfg.drone.control_hz)
+    stats = episode_stats(rows, prefix="eval_", hz=hz)
+    pace, life = pace.cpu(), life.cpu()
+    for k in range(PHASES):
+        n, m = pace[k, 3].item(), life[k, 1].item()  # blank when no drone is left that far in
+        stats[f"eval_speed_p{k + 1}"] = pace[k, 0].item() / n if n else float("nan")
+        stats[f"eval_gates_per_second_p{k + 1}"] = pace[k, 1].item() / n * hz if n else float("nan")
+        stats[f"eval_rotor_p{k + 1}"] = pace[k, 2].item() / n if n else float("nan")
+        stats[f"eval_life_end_p{k + 1}"] = life[k, 0].item() / m if m else float("nan")
+    return stats
 
 
 @torch.no_grad()

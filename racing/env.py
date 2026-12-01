@@ -52,6 +52,7 @@ class RaceConfig:
 END_TIMEOUT, END_FLOOR, END_WALL, END_GATE_FRAME, END_NAN = range(5)
 END_NAMES = ["timeout", "floor", "wall", "gate_frame", "nan"]
 REWARD_TERMS = ["progress", "gate", "action_rate", "crash"]
+HIGH_SPEED = 0.9  # share of max rotor speed counted as "near full speed" in the logs
 
 
 class RaceEnv(VecEnv):
@@ -81,6 +82,7 @@ class RaceEnv(VecEnv):
         self.ep_command_sum = torch.zeros(n, **t)
         self.ep_spin_sum = torch.zeros(n, **t)  # |yaw rate|, rad/s
         self.ep_spin_max = torch.zeros(n, **t)
+        self.ep_high_sum = torch.zeros(n, **t)  # share of motors above HIGH_SPEED, summed over steps
         self._finished = []  # per-step snapshots of episodes that ended, pulled once per rollout
         self.record = False  # keep the state from just before resets (live view)
         self.last_state = None
@@ -147,6 +149,7 @@ class RaceEnv(VecEnv):
         self.ep_command_sum += (self.hover + cfg.action_scale * actions).clamp(0, 1).mean(-1)
         self.ep_spin_sum += spin
         self.ep_spin_max = torch.maximum(self.ep_spin_max, spin)
+        self.ep_high_sum += (d.rotor_speed > HIGH_SPEED * cfg.drone.max_rotor_speed).float().mean(-1)
         why = torch.full_like(self.gates_passed, END_TIMEOUT)
         why = torch.where(hit_frame, END_GATE_FRAME, why)
         why = torch.where(wall, END_WALL, why)
@@ -173,7 +176,7 @@ class RaceEnv(VecEnv):
     SAVED = [
         "gate_pos", "gate_dir", "gate_across", "gates_passed", "prev_action", "prev_dist",
         "episode_length_buf", "ep_terms", "ep_speed_sum", "ep_command_sum", "ep_spin_sum", "ep_spin_max",
-        "obs",
+        "ep_high_sum", "obs",
     ]
 
     def state_dict(self):
@@ -227,7 +230,7 @@ class RaceEnv(VecEnv):
         self.prev_dist = torch.where(mask, (centres[:, 0] - spawn).norm(dim=-1), self.prev_dist)
         self.episode_length_buf = torch.where(mask, 0, self.episode_length_buf)
         self.ep_terms = torch.where(m1, 0.0, self.ep_terms)
-        for name in ("ep_speed_sum", "ep_command_sum", "ep_spin_sum", "ep_spin_max"):
+        for name in ("ep_speed_sum", "ep_command_sum", "ep_spin_sum", "ep_spin_max", "ep_high_sum"):
             setattr(self, name, torch.where(mask, 0.0, getattr(self, name)))
 
     def _observe(self):
@@ -275,6 +278,8 @@ class RaceEnv(VecEnv):
             self.ep_spin_max,
             self.drones.life.min(dim=1).values,
             1.0 - self.drones.life.mean(dim=1),  # every race starts at full life
+            self.drones.life.max(dim=1).values - self.drones.life.min(dim=1).values,  # uneven wear
+            self.ep_high_sum / length,
         ]
         self._finished.append(torch.stack(columns, dim=1))
 
@@ -292,4 +297,5 @@ EPISODE_COLUMNS = (
     ["env", "end", "steps", "gates", "return"]
     + [f"r_{t}" for t in REWARD_TERMS]
     + ["mean_speed", "mean_command", "mean_spin", "max_spin", "min_life", "life_used"]
+    + ["life_spread", "high_speed"]
 )
