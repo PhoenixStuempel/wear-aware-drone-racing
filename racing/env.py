@@ -167,6 +167,30 @@ class RaceEnv(VecEnv):
         self.obs = self._observe()
         return self.obs, reward, done.long(), {"observations": {}}
 
+    # --- saving and resuming ------------------------------------------------------------
+
+    # everything that changes as the races go, besides the drones themselves
+    SAVED = [
+        "gate_pos", "gate_dir", "gate_across", "gates_passed", "prev_action", "prev_dist",
+        "episode_length_buf", "ep_terms", "ep_speed_sum", "ep_command_sum", "ep_spin_sum", "ep_spin_max",
+        "obs",
+    ]
+
+    def state_dict(self):
+        """Every race in progress, so a resumed run carries on mid-race. Without it all the drones
+        would restart together, and their races would end together too."""
+        d = {k: getattr(self, k).clone() for k in self.SAVED}
+        d["drones"] = self.drones.state.clone()
+        d["gen"] = self.gen.get_state()
+        return d
+
+    def load_state_dict(self, d):
+        for k in self.SAVED:
+            setattr(self, k, d[k].to(self.device).clone())
+        self.drones.state = d["drones"].to(self.device).clone()
+        self.gen.set_state(d["gen"].cpu())
+        self._finished = []
+
     # --- internals ----------------------------------------------------------------------
 
     def _reset(self, mask):

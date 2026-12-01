@@ -151,3 +151,19 @@ def test_bounds_loss_only_past_the_edge():
     policy.update_distribution(obs)
     plain = policy.distribution.entropy().sum(-1)
     assert (policy.entropy < plain - 10).all()  # 0.01 / 0.005 * 4 motors * ~2^2 = ~32 each
+
+
+def test_saved_races_carry_on_exactly():
+    # a run resumed from a checkpoint should carry on mid-race, not restart every drone together
+    torch.manual_seed(0)
+    a = RaceEnv(32, device="cpu", seed=5)
+    for _ in range(300):  # long enough that some have crashed and restarted on new courses
+        a.step(torch.rand(32, 4) * 2 - 1)
+    b = RaceEnv(32, device="cpu", seed=99)  # different courses until the state is loaded
+    b.load_state_dict(a.state_dict())
+    for _ in range(300):
+        actions = torch.rand(32, 4) * 2 - 1
+        obs_a, reward_a, done_a, _ = a.step(actions)
+        obs_b, reward_b, done_b, _ = b.step(actions)
+        assert torch.equal(obs_a, obs_b) and torch.equal(reward_a, reward_b) and torch.equal(done_a, done_b)
+    assert torch.equal(a.gate_pos, b.gate_pos)  # new gates came out of the same random stream

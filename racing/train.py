@@ -149,6 +149,22 @@ def evaluate(policy, normalizer, env, seed):
     return episode_stats(rows, prefix="eval_", hz=env.cfg.drone.control_hz)
 
 
+@torch.no_grad()
+def warm_up(env, policy, normalizer):
+    """For a checkpoint saved without its races in progress: give each drone a random amount of race
+    time already gone, then fly one race length on the policy (sampled actions, like the rollouts)
+    without learning or logging. Afterwards the drones are spread over their races like in a run
+    that never stopped, instead of all starting, and all timing out, at once."""
+    env.episode_length_buf = torch.randint(
+        0, env.max_episode_length, (env.num_envs,), device=env.device, generator=env.gen
+    )
+    obs, _ = env.get_observations()
+    normalizer.eval()
+    for _ in range(env.max_episode_length):
+        obs, _, _, _ = env.step(policy.act(normalizer(obs)))
+    env.pop_episodes()  # partial races, not logged
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--name", default="run")
@@ -210,7 +226,17 @@ def main():
         ppo.optimizer.load_state_dict(ckpt["optimizer"])
         ppo.learning_rate = ppo.optimizer.param_groups[0]["lr"]  # the adaptive rate it reached, not 1e-3
         it = ckpt["iteration"]
-        config["started_from"] = {"checkpoint": args.start_from, "iteration": it}
+        if "env" in ckpt:
+            # the races in progress and the random number streams, so it carries on mid-race
+            env.load_state_dict(ckpt["env"])
+            torch.set_rng_state(ckpt["rng"]["cpu"].cpu())
+            torch.cuda.set_rng_state(ckpt["rng"]["cuda"].cpu())
+            races = "restored"
+        else:
+            warm_up(env, policy, normalizer)
+            races = "warmed up"
+        obs, _ = env.get_observations()
+        config["started_from"] = {"checkpoint": args.start_from, "iteration": it, "races": races}
         (run / "config.json").write_text(json.dumps(config, indent=2))
 
     updates_log, eval_log = CsvLog(run / "updates.csv"), CsvLog(run / "eval.csv")
@@ -218,14 +244,17 @@ def main():
     until = f"update {args.updates}" if args.updates is not None else f"{budget} min"
     print(f"run: {run}\nobs {obs.shape[1]}, envs {args.envs}, until {until}", flush=True)
 
-    def save(name, it):
+    # done = updates finished, so --from carries on at the next one
+    def save(name, done):
         torch.save(
             {
-                "iteration": it,
+                "iteration": done,
                 "policy": policy.state_dict(),
                 "normalizer": normalizer.state_dict(),
                 "optimizer": ppo.optimizer.state_dict(),
                 "config": config,
+                "env": env.state_dict(),
+                "rng": {"cpu": torch.get_rng_state(), "cuda": torch.cuda.get_rng_state()},
             },
             run / "checkpoints" / name,
         )
@@ -291,7 +320,7 @@ def main():
                 flush=True,
             )
         if it % args.save_every == 0:
-            save(f"model_{it}.pt", it)
+            save(f"model_{it}.pt", it + 1)
         it += 1
 
     save("model_final.pt", it)
