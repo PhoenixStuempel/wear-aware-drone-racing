@@ -174,6 +174,9 @@ def main():
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--wear-rate", type=float, default=0.0, help="life lost per second at full speed")
     ap.add_argument("--wear-sensor", action="store_true", help="agent sees each motor's life")
+    ap.add_argument(
+        "--wear-exponent", type=float, default=DroneParams.wear_exponent, help="steepness near full speed"
+    )
     ap.add_argument("--eval-every", type=int, default=50, help="updates between deterministic evals")
     ap.add_argument("--eval-envs", type=int, default=512)
     ap.add_argument("--save-every", type=int, default=100)
@@ -184,7 +187,8 @@ def main():
 
     device = "cuda"
     torch.manual_seed(args.seed)
-    cfg = RaceConfig(drone=replace(DroneParams(), wear_rate=args.wear_rate), wear_sensor=args.wear_sensor)
+    drone = replace(DroneParams(), wear_rate=args.wear_rate, wear_exponent=args.wear_exponent)
+    cfg = RaceConfig(drone=drone, wear_sensor=args.wear_sensor)
     env = RaceEnv(args.envs, cfg, device=device, seed=args.seed)
     EVAL_SEED = 10_000  # same eval courses for every run, so runs compare
     eval_env = RaceEnv(args.eval_envs, cfg, device=device, seed=EVAL_SEED)

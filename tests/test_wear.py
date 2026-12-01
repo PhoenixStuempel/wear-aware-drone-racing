@@ -25,7 +25,7 @@ def test_life_only_goes_down_and_stops_at_zero():
     assert (d.life == 0.0).all()
 
 
-@pytest.mark.parametrize("exponent", [1.0, 3.0])
+@pytest.mark.parametrize("exponent", [1.0, 3.0, 5.0])
 def test_wear_scales_with_speed_to_the_power(exponent):
     # rotors held at half and full speed, life lost should differ by 0.5^p
     d = make(replace(DroneParams(), wear_rate=0.1, wear_exponent=exponent), count=2)

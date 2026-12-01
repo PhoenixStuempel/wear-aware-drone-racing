@@ -27,7 +27,9 @@ class DroneParams:
     # wear: dL/dt = -wear_rate (w / w_max)^wear_exponent, thrust and drag torque scale by L.
     # wear_rate is life lost per second at full speed, 0 turns wear off
     wear_rate: float = 0.0  # 1/s
-    wear_exponent: float = 3.0
+    # 5, not 3: steep near full speed (56x hover's wear rate), so backing off pays well, but
+    # moderate flying still costs enough to need budgeting over a race
+    wear_exponent: float = 5.0
 
     control_hz: int = 50
     substeps: int = 2  # RK4 steps per control step

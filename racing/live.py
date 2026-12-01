@@ -27,6 +27,7 @@ from rsl_rl.modules import ActorCritic, EmpiricalNormalization
 
 from racing.env import END_NAMES, RaceConfig, RaceEnv
 from racing.train import POLICY
+from sim.params import DroneParams
 from viewer.serve import VIEWER_DIR, ViewerFiles, open_in_chrome
 
 # one drone is quicker on the CPU: on the GPU each step is ~15 ms of launch overhead whatever
@@ -99,9 +100,10 @@ class Race:
 
     def _new_env(self):
         wear = self.settings["rate"] if self.settings["wear"] else 0.0
-        cfg = replace(
-            self.cfg, episode_seconds=self.settings["seconds"], drone=replace(self.cfg.drone, wear_rate=wear)
-        )
+        # a model trained without wear gets today's wear curve, not whatever its config had
+        exponent = self.cfg.drone.wear_exponent if self.cfg.drone.wear_rate > 0 else DroneParams.wear_exponent
+        drone = replace(self.cfg.drone, wear_rate=wear, wear_exponent=exponent)
+        cfg = replace(self.cfg, episode_seconds=self.settings["seconds"], drone=drone)
         self.env = RaceEnv(1, cfg, device=DEVICE, seed=random.randrange(1 << 30))
         self.env.record = True  # so the last frame of a race is from before the reset
         self.obs, _ = self.env.get_observations()
