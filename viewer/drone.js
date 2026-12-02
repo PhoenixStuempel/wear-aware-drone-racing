@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-const ARM = 0.17; // m, body centre to motor axis
+const ARM = 0.17; // m, body centre to motor axis, same as arm in sim/params.py
 const PROP_RADIUS = 0.098; // m
 
 // real rotor speeds alias at 60 fps (props crawl or spin backwards), so spin slow and let the
@@ -19,7 +19,7 @@ const PROP = new THREE.MeshPhysicalMaterial({
   color: 0x121315, roughness: 0.5, clearcoat: 0.15, clearcoatRoughness: 0.45, envMapIntensity: 0.4,
 });
 const LEG = new THREE.MeshStandardMaterial({ color: 0x74767a, roughness: 0.62 });
-const WEAR_RING = new THREE.MeshBasicMaterial({ color: 0x2fd07a });
+const WEAR_RING = new THREE.MeshBasicMaterial({ color: 0x2fd07a }); // the gate green, gates.js and --green in index.html
 const BLUR = new THREE.MeshBasicMaterial({
   color: 0x5a5c5f, transparent: true, opacity: 0.13, side: THREE.DoubleSide, depthWrite: false,
 });
@@ -110,7 +110,7 @@ function legGeometry() {
 }
 
 // +x is forward, +y up. Rotor i is at 45 + 90i degrees from +x towards +z, neighbours spin
-// opposite ways. The sim has to use the same motor order or wear shows on the wrong motor.
+// opposite ways. Same motor order as sim/drones.py.
 export function buildDrone() {
   const root = new THREE.Group();
   addMesh(root, slab(BODY_OUTLINE, 0.024, 0.0035), BODY, 0, 0.009, 0); // body
@@ -143,7 +143,7 @@ export function buildDrone() {
 
     addMesh(motor, leg, LEG).rotation.y = -angle; // landing leg
 
-    // wear ring, just green until the sim gives it a wear value
+    // wear ring, always green: wear shows on the gauges
     const wearRing = new THREE.Mesh(ringGeometry, WEAR_RING);
     wearRing.rotation.x = Math.PI / 2;
     wearRing.position.y = -0.001;

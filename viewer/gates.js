@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-export const GATE_OPENING = 1.2; // m, width of the hole
+export const GATE_OPENING = 1.2; // m, width of the hole. Twice GATE_OPEN_HALF in racing/course.py
 
 function roundedSquare(path, size, radius) {
   const h = size / 2;
@@ -55,6 +55,7 @@ const chevronsGeometry = new THREE.ShapeGeometry(
   [0, 1, 2, 3].map((i) => softPolygon(rotate2d(CHEVRON, (i * Math.PI) / 2), 0.016)), 12,
 );
 const bandGeometry = new THREE.ShapeGeometry(squareRing(1.37, GATE_OPENING, 0.21, 0.16), 16);
+// 1.5 m outside: twice GATE_FRAME_HALF in racing/course.py, where the drone hits it
 const frameGeometry = new THREE.ExtrudeGeometry(squareRing(1.5, 1.36, 0.28, 0.2), {
   depth: 0.08, bevelEnabled: true, bevelThickness: 0.012, bevelSize: 0.012, bevelSegments: 3, curveSegments: 16,
 });
@@ -65,7 +66,7 @@ const frameMaterial = new THREE.MeshPhysicalMaterial({
 });
 // the gate's +z is the way you're meant to fly through, so coming in the right way you see the
 // back faces (green) and the wrong way the front faces (red)
-const entrySide = new THREE.MeshBasicMaterial({ color: 0x2fd07a, side: THREE.BackSide });
+const entrySide = new THREE.MeshBasicMaterial({ color: 0x2fd07a, side: THREE.BackSide }); // --green in index.html
 const wrongSide = new THREE.MeshBasicMaterial({ color: 0xe5484d, side: THREE.FrontSide });
 
 // direction is the unit vector you fly through it along. across (optional) runs along one side

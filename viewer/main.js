@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { BOX_SIZE, buildArena } from './arena.js';
-import { createScriptedFlight } from './course.js';
+import { createScriptedFlight } from './scripted.js';
 import { buildDrone } from './drone.js';
 import { drawLineChart } from './charts.js';
 import { buildGate } from './gates.js';
@@ -23,7 +23,7 @@ stage.appendChild(renderer.domElement);
 
 // scene
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0xe4e6e9);
+scene.background = new THREE.Color(0xe4e6e9); // --bg in index.html
 // room reflections, without them the metal and clearcoat just look flat grey
 scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.03).texture;
 scene.environmentIntensity = 0.25; // tuned with the lights in arena.js

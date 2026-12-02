@@ -1,3 +1,5 @@
+import { svg } from './svg.js';
+
 // Motor gauges: one dial per motor, laid out as seen from above (front pair on top), and the
 // drone's spin in the footer.
 // Outer arc + number: the policy's command, -1..1. Empty at -1, half (top) at 0 = hover, full at 1.
@@ -15,14 +17,6 @@ const LAYOUT = [
 // pathLength 100 makes the dash length a percentage of the arc
 const OUTER = 'M 21.72 78.28 A 40 40 0 1 1 78.28 78.28';
 const INNER = 'M 28.08 71.92 A 31 31 0 1 1 71.92 71.92';
-const SVG_NS = 'http://www.w3.org/2000/svg';
-
-function svg(tag, attrs, text) {
-  const el = document.createElementNS(SVG_NS, tag);
-  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
-  if (text) el.textContent = text;
-  return el;
-}
 
 function arc(path, cls) {
   return svg('path', { d: path, pathLength: 100, class: cls });

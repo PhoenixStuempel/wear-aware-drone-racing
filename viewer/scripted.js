@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import { GATE_OPENING } from './gates.js';
 
-// Placeholder until the sim exists: the drone just follows a fixed loop at constant speed.
-// No physics, nothing trained.
+// What the page flies without ?live: a fixed loop at constant speed, no physics and no policy.
+// Same step(dt) shape as live.js, so main.js draws either one.
 
 const GRAVITY = 9.81;
 const SPEED = 6; // m/s
-// for the gauges: the sim drone's numbers (sim/params.py), T/W 5 and actions scaled by 0.55 round hover
+// for the gauges: the sim drone's numbers, T/W 5 (sim/params.py) and actions scaled by 0.55 round
+// hover (racing/env.py)
 const THRUST_TO_WEIGHT = 5;
 const ACTION_SCALE = 0.55;
 

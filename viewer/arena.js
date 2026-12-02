@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-export const BOX_SIZE = 10; // m, the course stays inside this
+export const BOX_SIZE = 10; // m, the course stays inside this. racing/course.py BOX_HALF is half of it
 
 // fill, spot and scene.environmentIntensity (main.js) were tuned together so the floor is near
 // white and shadows still show. More fill washes the shadows out
