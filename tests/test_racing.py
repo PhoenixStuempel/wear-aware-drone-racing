@@ -1,11 +1,14 @@
+import json
 import math
+from dataclasses import replace
 
 import pytest
 import torch
 
 from racing.course import AHEAD, MIN_GATE_GAP, PADDING, check_gate, first_gates, in_box, random_gate
-from racing.env import END_NAMES, EPISODE_COLUMNS, RaceEnv
-from racing.train import POLICY, BoundedActorCritic
+from racing.env import END_NAMES, EPISODE_COLUMNS, RaceConfig, RaceEnv
+from racing.train import POLICY, BoundedActorCritic, episode_stats
+from sim.params import DroneParams
 
 CENTRE = torch.tensor([[0.0, 0.0, 2.0]])
 FORWARD = torch.tensor([[1.0, 0.0, 0.0]])
@@ -101,12 +104,20 @@ def test_courses_follow_the_rules():
     assert (pos[..., :2].abs().max(-1).values > 3.3).any()
 
 
-def test_env_basics():
-    env = RaceEnv(64, device="cpu", seed=0)
-    obs, _ = env.get_observations()
+def test_observation_size():
+    obs, _ = RaceEnv(64, device="cpu", seed=0).get_observations()
     assert obs.shape == (64, 29) and torch.isfinite(obs).all()
 
-    # hovering (all zero actions) earns about nothing and doesn't crash for a while
+
+def test_wear_sensor_adds_each_motors_life():
+    env = RaceEnv(4, RaceConfig(wear_sensor=True), device="cpu", seed=0)
+    obs, _ = env.get_observations()
+    assert obs.shape == (4, 33) and torch.equal(obs[:, -4:], env.drones.life)
+
+
+def test_hovering_earns_about_nothing():
+    # all zero actions = hover: no reward to speak of, and no crash for a while
+    env = RaceEnv(64, device="cpu", seed=0)
     total = torch.zeros(64)
     for _ in range(50):
         obs, reward, done, _ = env.step(torch.zeros(64, 4))
@@ -114,12 +125,36 @@ def test_env_basics():
     assert not done.any()
     assert total.abs().max() < 1.0
 
-    # random flailing ends episodes, and each one is logged with a known ending
+
+def test_flailing_ends_episodes():
+    # random actions end episodes, and each one is logged with a known ending
+    env = RaceEnv(64, device="cpu", seed=0)
     for _ in range(300):
         env.step(torch.randn(64, 4))
     eps = env.pop_episodes()
     assert len(eps) > 0 and eps.shape[1] == len(EPISODE_COLUMNS)
-    assert set(eps[:, 1].long().tolist()) <= set(range(len(END_NAMES)))
+    assert set(eps[:, EPISODE_COLUMNS.index("end")].long().tolist()) <= set(range(len(END_NAMES)))
+
+
+@pytest.mark.parametrize("where, why", [((0.0, 0.0, 0.05), "floor"), ((5.1, 0.0, 3.0), "wall")])
+def test_crash_kinds(where, why):
+    env = RaceEnv(1, device="cpu", seed=0)
+    env.drones.state[0, 0:3] = torch.tensor(where)
+    _, _, done, _ = env.step(torch.zeros(1, 4))
+    end = env.pop_episodes()[0, EPISODE_COLUMNS.index("end")]
+    assert done[0] and END_NAMES[int(end)] == why
+
+
+def test_config_survives_json():
+    # config.json and the checkpoints keep RaceConfig as a dict
+    cfg = RaceConfig(wear_sensor=True, drone=replace(DroneParams(), wear_rate=0.075))
+    assert RaceConfig.from_dict(json.loads(json.dumps(cfg.to_dict()))) == cfg
+
+
+def test_episode_stats_same_keys_when_empty():
+    two = torch.zeros(2, len(EPISODE_COLUMNS))
+    two[:, EPISODE_COLUMNS.index("steps")] = 100
+    assert episode_stats(torch.zeros(0, len(EPISODE_COLUMNS))).keys() == episode_stats(two).keys()
 
 
 def test_passing_a_gate_moves_the_course_on():
