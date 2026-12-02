@@ -33,6 +33,7 @@ from rsl_rl.algorithms import PPO
 from rsl_rl.modules import ActorCritic, EmpiricalNormalization
 
 from racing.env import END_NAMES, END_TIMEOUT, EPISODE_COLUMNS, REWARD_TERMS, RaceConfig, RaceEnv
+from sim.drones import LIFE, ROTOR, VEL
 from sim.params import DroneParams
 
 REPO = Path(__file__).resolve().parents[1]
@@ -165,12 +166,12 @@ def evaluate(policy, normalizer, env, seed):
         s = env.last_state
         # a gate passed on a race's last step is missed (the count has reset), rare enough to ignore
         passed = (env.gates_passed - passed_before).clamp(min=0) * ~done.bool()
-        pace[k, 0] += (s[:, 3:6].norm(dim=-1) * first).sum()
+        pace[k, 0] += (s[:, VEL].norm(dim=-1) * first).sum()
         pace[k, 1] += (passed * first).sum()
-        pace[k, 2] += ((s[:, 13:17] / top).mean(-1) * first).sum()
+        pace[k, 2] += ((s[:, ROTOR] / top).mean(-1) * first).sum()
         pace[k, 3] += first.sum()
         if (t + 1) * PHASES % steps == 0:  # last step of a part
-            life[k] += torch.stack([(s[:, 17:21].min(-1).values * first).sum(), first.sum().float()])
+            life[k] += torch.stack([(s[:, LIFE].min(-1).values * first).sum(), first.sum().float()])
         first &= ~done.bool()
     env.record = False
     first = {}

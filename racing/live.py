@@ -27,6 +27,7 @@ from rsl_rl.modules import ActorCritic, EmpiricalNormalization
 
 from racing.env import END_NAMES, RaceConfig, RaceEnv
 from racing.train import POLICY
+from sim.drones import LIFE, POS, QUAT, RATE
 from sim.params import DroneParams
 from viewer.serve import VIEWER_DIR, ViewerFiles, open_in_chrome
 
@@ -134,11 +135,11 @@ class Race:
                 centres, dirs, acrosses = (g[0].tolist() for g in self.env.last_gates)
                 frame = {
                     "race": self.race,
-                    "p": s[0:3],
-                    "q": s[6:10],
+                    "p": s[POS],
+                    "q": s[QUAT],
                     "a": [round(v, 3) for v in action[0].tolist()],
-                    "life": [round(v, 4) for v in s[17:21]],
-                    "spin": round(s[12], 3),  # yaw rate, rad/s
+                    "life": [round(v, 4) for v in s[LIFE]],
+                    "spin": round(s[RATE][2], 3),  # yaw rate, rad/s
                     "settings": dict(self.settings),
                     # the next two gates: centre, way through, and one side (so the viewer can roll it)
                     "gates": [

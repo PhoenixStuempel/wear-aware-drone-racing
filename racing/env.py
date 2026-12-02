@@ -13,7 +13,7 @@ from rsl_rl.env import VecEnv
 
 from racing.course import AHEAD, BOX_HALF, check_gate, first_gates, random_gate
 from sim import quat
-from sim.drones import Drones
+from sim.drones import POS, QUAT, Drones
 from sim.params import DroneParams
 
 
@@ -214,11 +214,9 @@ class RaceEnv(VecEnv):
         spawn[:, 2] = spawn[:, 2].clamp(0.8, 2 * BOX_HALF - 0.5)
         z_axis = torch.zeros(n, 3, device=dev)
         z_axis[:, 2] = 1.0
-        fresh = torch.zeros_like(self.drones.state)
-        fresh[:, 0:3] = spawn
-        fresh[:, 6:10] = quat.from_axis_angle(z_axis, torch.atan2(through[:, 0, 1], through[:, 0, 0]))
-        fresh[:, 13:17] = cfg.drone.hover_rotor_speed
-        fresh[:, 17:21] = 1.0
+        fresh = self.drones.fresh_state()
+        fresh[:, POS] = spawn
+        fresh[:, QUAT] = quat.from_axis_angle(z_axis, torch.atan2(through[:, 0, 1], through[:, 0, 0]))
 
         m1, m2 = mask.unsqueeze(1), mask.view(n, 1, 1)
         self.drones.state = torch.where(m1, fresh, self.drones.state)

@@ -29,7 +29,7 @@ def test_flies_to_a_point():
 def test_flies_downhill_without_flipping():
     # a target well below used to ask for more than 1 g down, which points the thrust at the floor
     d = make()
-    d.state[:, 2] = 5.0
+    d.position[:, 2] = 5.0
     ctrl = PositionController(d)
     target = torch.tensor([[3.0, 0.0, 0.5]], dtype=d.dtype)
     for _ in range(round(5.0 * d.p.control_hz)):

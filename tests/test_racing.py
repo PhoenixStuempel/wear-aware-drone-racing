@@ -139,7 +139,7 @@ def test_flailing_ends_episodes():
 @pytest.mark.parametrize("where, why", [((0.0, 0.0, 0.05), "floor"), ((5.1, 0.0, 3.0), "wall")])
 def test_crash_kinds(where, why):
     env = RaceEnv(1, device="cpu", seed=0)
-    env.drones.state[0, 0:3] = torch.tensor(where)
+    env.drones.position[0] = torch.tensor(where)
     _, _, done, _ = env.step(torch.zeros(1, 4))
     end = env.pop_episodes()[0, EPISODE_COLUMNS.index("end")]
     assert done[0] and END_NAMES[int(end)] == why
@@ -161,8 +161,8 @@ def test_passing_a_gate_moves_the_course_on():
     env = RaceEnv(1, device="cpu", seed=3)
     old = env.gate_pos[0].clone()
     through = env.gate_dir[0, 0]
-    env.drones.state[0, 0:3] = old[0] - 0.05 * through  # just in front of the next gate
-    env.drones.state[0, 3:6] = 5.0 * through  # flying straight through it
+    env.drones.position[0] = old[0] - 0.05 * through  # just in front of the next gate
+    env.drones.velocity[0] = 5.0 * through  # flying straight through it
     _, reward, done, _ = env.step(torch.zeros(1, 4))
     assert env.gates_passed[0] == 1 and not done[0]
     assert torch.allclose(env.gate_pos[0, :2], old[1:])  # the rest moved up, a new one at the end

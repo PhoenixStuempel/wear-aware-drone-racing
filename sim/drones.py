@@ -41,8 +41,7 @@ class Drones:
         self.inertia = torch.tensor(params.inertia, **t)
         self.gravity = torch.tensor([0.0, 0.0, -GRAVITY], **t)
 
-        self.state = torch.zeros(count, STATE_SIZE, **t)
-        self.reset()
+        self.state = self.fresh_state()
 
     # views into the state
     @property
@@ -69,17 +68,13 @@ class Drones:
     def life(self):
         return self.state[:, LIFE]
 
-    def reset(self, ids=None, position=None):
-        """Level and still at `position` (default origin), rotors at hover speed, new motors."""
-        rows = self.state if ids is None else self.state[ids]
-        rows.zero_()
-        if position is not None:
-            rows[:, POS] = position
-        rows[:, 6] = 1.0  # identity quaternion
-        rows[:, ROTOR] = self.p.hover_rotor_speed
-        rows[:, LIFE] = 1.0
-        if ids is not None:
-            self.state[ids] = rows
+    def fresh_state(self):
+        """(count, 21): at the origin, level and still, rotors at hover speed, new motors."""
+        x = torch.zeros(self.count, STATE_SIZE, device=self.device, dtype=self.dtype)
+        x[:, QUAT.start] = 1.0  # identity quaternion (w first)
+        x[:, ROTOR] = self.p.hover_rotor_speed
+        x[:, LIFE] = 1.0
+        return x
 
     def step(self, command: torch.Tensor):
         """One control step. command is (count, 4), rotor speed as a fraction of max, held for
