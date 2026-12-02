@@ -93,11 +93,11 @@ WORN = 0.3  # a motor under this much life counts as nearly worn out
 PHASES = 4  # the test's pacing numbers split the race into this many equal parts
 
 
-def episode_stats(eps, prefix="", hz=50):
+def episode_stats(eps, hz, prefix=""):
     """Averages over a batch of finished episodes (rows as in EPISODE_COLUMNS). An empty batch
     still gives every key (as NaN) so the CSV columns never change."""
     if len(eps) == 0:
-        return {k: float("nan") for k in episode_stats(torch.zeros(1, len(EPISODE_COLUMNS)), prefix, hz)}
+        return {k: float("nan") for k in episode_stats(torch.zeros(1, len(EPISODE_COLUMNS)), hz, prefix)}
     col = {name: eps[:, i] for i, name in enumerate(EPISODE_COLUMNS)}
     out = {
         "episodes": len(eps),
@@ -133,7 +133,7 @@ class CsvLog:
 
     def write(self, row):
         if self.writer is None:
-            self.writer = csv.DictWriter(self.file, fieldnames=list(row), extrasaction="ignore", restval="")
+            self.writer = csv.DictWriter(self.file, fieldnames=list(row))
             self.writer.writeheader()
         self.writer.writerow(row)
         self.file.flush()
@@ -151,7 +151,6 @@ def evaluate(policy, normalizer, env, seed):
     rotor speed in each (over drones still on their first race) and the lowest motor's life at
     the end of each. A late push, or saving life early to spend later, shows up here."""
     env.gen.manual_seed(seed)
-    env._finished = []
     env.record = True  # last_state = each step before any reset, so a drone's last step counts too
     obs, _ = env.reset()
     steps, hz, dev = env.max_episode_length, env.cfg.drone.control_hz, env.device
@@ -178,7 +177,7 @@ def evaluate(policy, normalizer, env, seed):
     for row in env.pop_episodes():  # time order, so setdefault keeps each env's first
         first.setdefault(int(row[0]), row)
     rows = torch.stack(list(first.values())) if first else torch.zeros(0, len(EPISODE_COLUMNS))
-    stats = episode_stats(rows, prefix="eval_", hz=hz)
+    stats = episode_stats(rows, hz, prefix="eval_")
     pace, life = pace.cpu(), life.cpu()
     for k in range(PHASES):
         n, m = pace[k, 3].item(), life[k, 1].item()  # blank when no drone is left that far in
@@ -347,7 +346,7 @@ def main():
             # Gaussian entropy from the std (PPO's own number has the bounds loss mixed in)
             "entropy": (0.5 * torch.log(2 * math.pi * math.e * policy.std.detach() ** 2)).sum().item(),
             **drift,
-            **episode_stats(eps, hz=cfg.drone.control_hz),
+            **episode_stats(eps, cfg.drone.control_hz),
         }
         updates_log.write(row)
 
@@ -360,9 +359,9 @@ def main():
             )
             print(
                 f"it {it:5d}  {row['wall_seconds']:7.0f}s  {row['steps_per_second'] / 1e3:5.0f}k steps/s  "
-                f"train: return {row.get('mean_return', float('nan')):6.1f} gates {row.get('mean_gates', 0):4.2f} "
-                f"crash {row.get('crash_rate', float('nan')):.2f}   eval: gates {ev.get('eval_mean_gates', 0):5.2f} "
-                f"({ev.get('eval_gates_per_second', 0):.2f}/s) crash {ev.get('eval_crash_rate', float('nan')):.2f}",
+                f"train: return {row['mean_return']:6.1f} gates {row['mean_gates']:4.2f} "
+                f"crash {row['crash_rate']:.2f}   eval: gates {ev['eval_mean_gates']:5.2f} "
+                f"({ev['eval_gates_per_second']:.2f}/s) crash {ev['eval_crash_rate']:.2f}",
                 flush=True,
             )
         if it % args.save_every == 0:

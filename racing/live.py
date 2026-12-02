@@ -26,7 +26,6 @@ import torch
 from rsl_rl.modules import ActorCritic, EmpiricalNormalization
 
 from racing.env import END_NAMES, RaceConfig, RaceEnv
-from racing.train import POLICY
 from sim.drones import LIFE, POS, QUAT, RATE
 from sim.params import DroneParams
 from viewer.serve import VIEWER_DIR, ViewerFiles, open_in_chrome
@@ -43,7 +42,7 @@ def load_policy(run, checkpoint):
     ckpt = torch.load(run / "checkpoints" / checkpoint, map_location=DEVICE, weights_only=False)
     config = ckpt["config"]
     num_obs = ckpt["normalizer"]["_mean"].shape[-1]
-    policy = ActorCritic(num_obs, num_obs, 4, **config.get("policy", POLICY))
+    policy = ActorCritic(num_obs, num_obs, 4, **config["policy"])
     policy.load_state_dict(ckpt["policy"])
     normalizer = EmpiricalNormalization(shape=[num_obs])
     normalizer.load_state_dict(ckpt["normalizer"])
@@ -152,7 +151,7 @@ class Race:
                     self.cut_short = None
                 steps, gates = int(self.env.episode_length_buf[0]), int(self.env.gates_passed[0])
                 ended = self.env.pop_episodes()  # also stops the env's episode buffer growing
-                if bool(done[0]) and len(ended):
+                if done[0]:
                     row = ended[0].tolist()  # env, end, steps, gates, ...
                     steps, gates = int(row[2]), int(row[3])  # the env has already reset, so from here
                     frame["end"] = {

@@ -44,8 +44,6 @@ plt.rcParams.update(
 
 
 def read(path):
-    if not path.exists():
-        return {}
     with open(path) as f:
         rows = list(csv.DictReader(f))
     cols = {k: [] for k in rows[0]} if rows else {}
@@ -74,7 +72,7 @@ def plot_run(run):
     seconds = json.loads((run / "config.json").read_text())["race"]["episode_seconds"]
     out = run / "plots"
     out.mkdir(exist_ok=True)
-    x, xe = millions(up["env_steps"]), millions(ev.get("env_steps", []))
+    x, xe = millions(up["env_steps"]), millions(ev["env_steps"])
 
     # learning: return, gates, outcomes
     fig, axes = plt.subplots(1, 3, figsize=(14, 4), constrained_layout=True)

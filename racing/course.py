@@ -35,7 +35,7 @@ def in_box(p, margin):
     )
 
 
-def random_gate(others, generator=None, start_back=None, prev=None):
+def random_gate(others, generator, start_back=None, prev=None):
     """One new gate per env, at least MIN_GATE_GAP from every gate in others (n, k, 3).
 
     Draws TRIES gates at once and keeps the first that follows the rules: same as redrawing

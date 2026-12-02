@@ -154,7 +154,7 @@ def test_config_survives_json():
 def test_episode_stats_same_keys_when_empty():
     two = torch.zeros(2, len(EPISODE_COLUMNS))
     two[:, EPISODE_COLUMNS.index("steps")] = 100
-    assert episode_stats(torch.zeros(0, len(EPISODE_COLUMNS))).keys() == episode_stats(two).keys()
+    assert episode_stats(torch.zeros(0, len(EPISODE_COLUMNS)), 50).keys() == episode_stats(two, 50).keys()
 
 
 def test_passing_a_gate_moves_the_course_on():
