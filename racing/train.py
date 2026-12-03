@@ -9,7 +9,7 @@ Everything lands in runs/<date>_<name>/:
     config.json         every setting, the git commit, library versions, GPU
     updates.csv         one row per PPO update (trainer stats + episode averages)
     episodes.csv.gz     one row per finished training episode
-    eval.csv            deterministic test on the same fixed courses every --eval-every updates
+    eval.csv            deterministic test every --eval-every updates, always from the same seed
     checkpoints/        model_<iteration>.pt, and model_final.pt
 
 Watch the result with: python -m racing.live runs/<run>
@@ -53,7 +53,7 @@ PPO_SETTINGS = dict(
     desired_kl=0.01,
 )
 STEPS_PER_ENV = 24  # per update, so 4096 envs -> ~98k samples per update
-EVAL_SEED = 10_000  # same eval courses for every run, so runs compare
+EVAL_SEED = 10_000  # every run's tests start from this seed, so runs compare
 
 
 def git_state():

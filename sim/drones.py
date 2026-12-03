@@ -8,7 +8,7 @@ Rotors, seen from above (x forward, y left):
           /    \\
     2 BL (ccw)   1 BR (cw)
 
-Same order as viewer/drone.js, so wear shows on the right motor there.
+viewer/gauges.js lays its dials out by this order, and viewer/drone.js builds the motors in it.
 """
 
 import torch

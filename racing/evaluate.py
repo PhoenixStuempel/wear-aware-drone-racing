@@ -43,8 +43,13 @@ def episode_stats(eps, hz, prefix=""):
 
 @torch.no_grad()
 def evaluate(policy, normalizer, env, seed):
-    """Mean action (no sampling) on the same courses every time. Each env's first episode only,
+    """Mean action (no sampling), from the same seed every time. Each env's first episode only,
     otherwise quick crashers would count several times.
+
+    Same seed means every test race starts on the same first three gates. After that a new gate
+    is drawn every step and kept when the drone passes one, so the later gates depend on when it
+    got there: two policies, or one policy at two checkpoints, fly different courses from gate 4
+    on. Over 512 races the courses come from the same mix, which is what makes tests compare.
 
     Also pacing: the race split into PHASES equal parts, with the speed, gates per second and
     rotor speed in each (over drones still on their first race) and the lowest motor's life at

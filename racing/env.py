@@ -28,7 +28,7 @@ class Rewards:
 
 @dataclass(frozen=True)
 class RaceConfig:
-    episode_seconds: float = 20.0  # was 10 until Nov 27: longer races leave room to pace wear
+    episode_seconds: float = 20.0  # long enough to leave room to pace wear, 10 s wasn't
     wear_sensor: bool = False  # agent sees each motor's life
     action_scale: float = 0.55  # action 1 -> hover + 0.55 of max rotor speed
     start_distance: tuple[float, float] = (2.0, 4.0)  # m before the first gate
