@@ -56,7 +56,8 @@ REWARD_TERMS = ["progress", "gate", "action_rate", "crash"]
 EPISODE_COLUMNS = (
     ["env", "end", "steps", "gates", "return"]
     + [f"r_{t}" for t in REWARD_TERMS]
-    + ["mean_speed", "mean_command", "mean_spin", "max_spin", "min_life", "life_used", "life_spread", "high_speed"]
+    + ["mean_speed", "mean_command", "mean_spin", "max_spin"]
+    + ["min_life", "life_used", "life_spread", "high_speed"]
 )
 HIGH_SPEED = 0.9  # share of max rotor speed counted as "near full speed" in the logs
 FLOOR = 0.1  # m, a drone lower than this has hit the floor
@@ -194,12 +195,13 @@ class RaceEnv(VecEnv):
 
     # --- saving and resuming ------------------------------------------------------------
 
-    # everything that changes as the races go, besides the drones themselves
-    SAVED = [
-        "gate_pos", "gate_dir", "gate_across", "gates_passed", "prev_action", "prev_dist",
-        "episode_length_buf", "ep_terms", "ep_speed_sum", "ep_command_sum", "ep_spin_sum", "ep_spin_max",
-        "ep_high_sum", "obs",
-    ]
+    # everything that changes as the races go, besides the drones themselves: the races, the last
+    # step's numbers the next step needs, and the logs' running sums
+    SAVED = (
+        ["gate_pos", "gate_dir", "gate_across", "gates_passed", "episode_length_buf"]
+        + ["prev_action", "prev_dist", "obs"]
+        + ["ep_terms", "ep_speed_sum", "ep_command_sum", "ep_spin_sum", "ep_spin_max", "ep_high_sum"]
+    )
 
     def state_dict(self):
         """Every race in progress, so a resumed run carries on mid-race. Without it all the drones

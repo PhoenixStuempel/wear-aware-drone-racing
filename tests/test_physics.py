@@ -101,9 +101,8 @@ def test_rk4_is_fourth_order():
         torch.tensor([[1.0, 0.5, 0.2]], dtype=torch.float64), torch.tensor([0.4], dtype=torch.float64)
     )
     start[:, RATE] = torch.tensor([2.0, -1.0, 0.5], dtype=torch.float64)
-    command = torch.tensor(
-        [[0.9, 0.6, 0.8, 0.7]], dtype=torch.float64
-    )  # all above hover, motors only spin up
+    # all above hover, motors only spin up
+    command = torch.tensor([[0.9, 0.6, 0.8, 0.7]], dtype=torch.float64)
 
     def run(substeps):
         d = make(replace(DroneParams(), substeps=substeps))

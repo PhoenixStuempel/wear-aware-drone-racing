@@ -92,7 +92,8 @@ def test_courses_follow_the_rules():
     pos, dirs, across = (torch.stack(x, dim=1) for x in (pos, dirs, across))
 
     assert in_box(pos, PADDING - 1e-6).all()
-    assert in_box(pos[:, 0] - back.unsqueeze(1) * dirs[:, 0], START_MARGIN - 1e-6).float().mean() > 0.999  # start
+    start = pos[:, 0] - back.unsqueeze(1) * dirs[:, 0]
+    assert in_box(start, START_MARGIN - 1e-6).float().mean() > 0.999
     ones = torch.ones(n, 30)
     assert torch.allclose(dirs.norm(dim=-1), ones, atol=1e-5)
     assert torch.allclose(across.norm(dim=-1), ones, atol=1e-5)

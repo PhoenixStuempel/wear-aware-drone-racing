@@ -44,7 +44,8 @@ def checkpoint_iteration(run, checkpoint):
     m = re.fullmatch(r"model_(\d+)\.pt", checkpoint)
     if m:
         return int(m.group(1))
-    return int(torch.load(run / "checkpoints" / checkpoint, map_location="cpu", weights_only=False)["iteration"])
+    ckpt = torch.load(run / "checkpoints" / checkpoint, map_location="cpu", weights_only=False)
+    return int(ckpt["iteration"])
 
 
 def training_history(run):
@@ -152,7 +153,8 @@ class Race:
                 ended = self.env.pop_episodes()  # also stops the env's episode buffer growing
                 if done[0]:
                     row = dict(zip(EPISODE_COLUMNS, ended[0].tolist()))
-                    steps, gates = int(row["steps"]), int(row["gates"])  # the env has already reset, so from here
+                    # the env has already reset, so these come from the episode's row
+                    steps, gates = int(row["steps"]), int(row["gates"])
                     frame["end"] = {
                         "why": END_NAMES[int(row["end"])],
                         "gates": gates,
