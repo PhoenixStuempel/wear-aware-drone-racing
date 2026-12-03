@@ -1,10 +1,9 @@
-"""Serves the viewer on localhost and opens it in Chrome. Ctrl+C to stop.
-
-Browsers won't load JS modules from file://, so the page needs a server.
-
-    python viewer/serve.py              # http://127.0.0.1:8000
-    python viewer/serve.py --port 8080 --no-browser
-"""
+# Serves the viewer on localhost and opens it in Chrome. Ctrl+C to stop.
+#
+# Browsers won't load JS modules from file://, so the page needs a server.
+#
+#     python viewer/serve.py              # http://127.0.0.1:8000
+#     python viewer/serve.py --port 8080 --no-browser
 
 import argparse
 import functools
@@ -50,7 +49,9 @@ def open_in_chrome(url: str) -> None:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(
+        description="Serves the viewer on localhost and opens it in Chrome. Ctrl+C to stop."
+    )
     parser.add_argument("--port", type=int, default=8000)
     parser.add_argument("--no-browser", action="store_true", help="only serve, don't open a browser")
     args = parser.parse_args()

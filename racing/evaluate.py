@@ -1,5 +1,4 @@
-"""Scoring a policy: averages over a batch of finished episodes (training's and the test's), and
-the deterministic test that runs every --eval-every updates."""
+# Scoring: averages over finished episodes, and the deterministic test.
 
 import torch
 
@@ -10,9 +9,9 @@ WORN = 0.3  # a motor under this much life counts as nearly worn out
 PHASES = 4  # the test's pacing numbers split the race into this many equal parts
 
 
+# Averages over finished episodes (rows as in EPISODE_COLUMNS).
 def episode_stats(eps, hz, prefix=""):
-    """Averages over a batch of finished episodes (rows as in EPISODE_COLUMNS). An empty batch
-    still gives every key (as NaN) so the CSV columns never change."""
+    # an empty batch still gives every key (NaN), so the CSV columns never change
     if len(eps) == 0:
         return {k: float("nan") for k in episode_stats(torch.zeros(1, len(EPISODE_COLUMNS)), hz, prefix)}
     col = {name: eps[:, i] for i, name in enumerate(EPISODE_COLUMNS)}
@@ -41,28 +40,20 @@ def episode_stats(eps, hz, prefix=""):
     return {prefix + k: v for k, v in out.items()}
 
 
+# Mean action (no noise), same seed every time, plus pacing per part of the race.
 @torch.no_grad()
 def evaluate(policy, normalizer, env, seed):
-    """Mean action (no sampling), from the same seed every time. Each env's first episode only,
-    otherwise quick crashers would count several times.
-
-    Same seed means every test race starts on the same first three gates. After that a new gate
-    is drawn every step and kept when the drone passes one, so the later gates depend on when it
-    got there: two policies, or one policy at two checkpoints, fly different courses from gate 4
-    on. Over 512 races the courses come from the same mix, which is what makes tests compare.
-
-    Also pacing: the race split into PHASES equal parts, with the speed, gates per second and
-    rotor speed in each (over drones still on their first race) and the lowest motor's life at
-    the end of each. A late push, or saving life early to spend later, shows up here."""
     policy.eval()
     normalizer.eval()
+    # same seed = same first 3 gates. After that a gate is drawn every step and kept when one gets
+    # passed, so later gates depend on timing: policies only share courses up to gate 3
     env.gen.manual_seed(seed)
     env.record = True  # last_state = each step before any reset, so a drone's last step counts too
     obs, _ = env.reset()
     steps, hz, dev = env.max_episode_length, env.cfg.drone.control_hz, env.device
     top = env.cfg.drone.max_rotor_speed
     first = torch.ones(env.num_envs, dtype=torch.bool, device=dev)  # still on its first race
-    # sums for each part of the race, over the drones still on their first race
+    # pacing sums per part of the race, first races only (quick crashers would count twice)
     speed, gates, rotor, drone_steps = (torch.zeros(PHASES, device=dev) for _ in range(4))
     life, life_drones = torch.zeros(PHASES, device=dev), torch.zeros(PHASES, device=dev)  # at each part's end
     for t in range(steps):

@@ -1,15 +1,14 @@
-"""Batched quadcopter physics with motor wear. One row of `state` per drone, all on one device.
-
-Rotors, seen from above (x forward, y left):
-
-    3 FL (cw)    0 FR (ccw)
-          \\    /
-           body
-          /    \\
-    2 BL (ccw)   1 BR (cw)
-
-viewer/gauges.js lays its dials out by this order, and viewer/drone.js builds the motors in it.
-"""
+# Batched quadcopter physics with motor wear. One row of `state` per drone, all on one device.
+#
+# Rotors, seen from above (x forward, y left):
+#
+#     3 FL (cw)    0 FR (ccw)
+#           \    /
+#            body
+#           /    \
+#     2 BL (ccw)   1 BR (cw)
+#
+# viewer/gauges.js lays its dials out by this order, and viewer/drone.js builds the motors in it.
 
 import torch
 
@@ -68,17 +67,17 @@ class Drones:
     def life(self):
         return self.state[:, LIFE]
 
+    # (count, 21): at the origin, level and still, rotors at hover speed, new motors.
     def fresh_state(self):
-        """(count, 21): at the origin, level and still, rotors at hover speed, new motors."""
         x = torch.zeros(self.count, STATE_SIZE, device=self.device, dtype=self.dtype)
         x[:, QUAT.start] = 1.0  # identity quaternion (w first)
         x[:, ROTOR] = self.p.hover_rotor_speed
         x[:, LIFE] = 1.0
         return x
 
+    # One control step. command is (count, 4), rotor speed as a fraction of max, held for
+    # the whole step.
     def step(self, command: torch.Tensor):
-        """One control step. command is (count, 4), rotor speed as a fraction of max, held for
-        the whole step."""
         target = command.clamp(0.0, 1.0) * self.p.max_rotor_speed
         for _ in range(self.p.substeps):
             self.state = self._rk4(self.state, target, self.p.dt)

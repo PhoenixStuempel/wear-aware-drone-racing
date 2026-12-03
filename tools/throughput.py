@@ -1,7 +1,6 @@
-"""Sim speed on the GPU, in drone steps per second (1 step = 1 control step = 1/50 s of flight).
-
-python -m tools.throughput
-"""
+# Sim speed on the GPU, in drone steps per second (1 step = 1 control step = 1/50 s of flight).
+#
+# python -m tools.throughput
 
 import time
 

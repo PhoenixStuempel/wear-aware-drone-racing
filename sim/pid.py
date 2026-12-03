@@ -1,9 +1,8 @@
-"""Hand-tuned position controller for the check flight (proves the physics can be flown).
-The agents never use this.
-
-Position PD gives a wanted thrust vector, then a geometric attitude controller (Lee et al.
-2010) turns that into torques, and the mixer splits thrust + torques across the 4 rotors.
-"""
+# Hand-tuned position controller for the check flight (proves the physics can be flown).
+# The agents never use this.
+#
+# Position PD gives a wanted thrust vector, then a geometric attitude controller (Lee et al.
+# 2010) turns that into torques, and the mixer splits thrust + torques across the 4 rotors.
 
 import math
 
@@ -47,14 +46,14 @@ class PositionController:
         )
         self.unmix = torch.linalg.inv(mix)
 
+    # Motor commands that fly to `target` (world, m) with the nose at `yaw` (rad from +x).
     def command(self, target: torch.Tensor, yaw=0.0) -> torch.Tensor:
-        """Motor commands that fly to `target` (world, m) with the nose at `yaw` (rad from +x)."""
         d = self.d
         acc = self.pos_gain * (target - d.position) - self.vel_gain * d.velocity
         return self.accelerate(acc, yaw)
 
+    # Motor commands for a wanted acceleration (world, m/s^2, capped) and nose heading.
     def accelerate(self, acc: torch.Tensor, yaw=0.0) -> torch.Tensor:
-        """Motor commands for a wanted acceleration (world, m/s^2, capped) and nose heading."""
         d, p = self.d, self.d.p
         size = acc.norm(dim=1, keepdim=True)
         acc = acc * (self.max_acc / size.clamp(min=self.max_acc))

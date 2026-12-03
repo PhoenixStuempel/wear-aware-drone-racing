@@ -1,19 +1,9 @@
-"""Train a racing policy with PPO. RSL-RL does the PPO maths and the networks, this loop does the
-logging, evaluation and saving.
-
-    python -m racing.train --name first --minutes 10
-    python -m racing.train --name tuned --minutes 30 --from runs/<run>/checkpoints/model_3100.pt
-    python -m racing.train --name seed1 --seed 1 --updates 8000
-
-Everything lands in runs/<date>_<name>/:
-    config.json         every setting, the git commit, library versions, GPU
-    updates.csv         one row per PPO update (trainer stats + episode averages)
-    episodes.csv.gz     one row per finished training episode
-    eval.csv            deterministic test every --eval-every updates, always from the same seed
-    checkpoints/        model_<iteration>.pt, and model_final.pt
-
-Watch the result with: python -m racing.live runs/<run>
-"""
+# Train a racing policy with PPO (RSL-RL does the PPO maths, this does logging, tests, saving).
+#
+#     python -m racing.train --name seed1 --seed 1 --updates 12000
+#     python -m racing.train --name more --updates 12000 --from runs/<run>/checkpoints/model_7800.pt
+#
+# Writes runs/<date>_<name>/: config.json, updates.csv, episodes.csv.gz, eval.csv, checkpoints/
 
 import argparse
 import csv
@@ -63,9 +53,8 @@ def git_state():
     return {"commit": run("git", "rev-parse", "HEAD"), "dirty": bool(run("git", "status", "--porcelain"))}
 
 
+# Dict rows to a CSV, header from the first row, flushed every row.
 class CsvLog:
-    """Appends dict rows; the header comes from the first row."""
-
     def __init__(self, path, compress=False):
         self.file = gzip.open(path, "wt", newline="") if compress else open(path, "w", newline="")
         self.writer = None
@@ -81,12 +70,11 @@ class CsvLog:
         self.file.close()
 
 
+# For old checkpoints without the races in progress: spread the drones through their races.
 @torch.no_grad()
 def warm_up(env, policy, normalizer):
-    """For a checkpoint saved without its races in progress: give each drone a random amount of race
-    time already gone, then fly one race length on the policy (sampled actions, like the rollouts)
-    without learning or logging. Afterwards the drones are spread over their races like in a run
-    that never stopped, instead of all starting, and all timing out, at once."""
+    # random time already gone, then one race length of flying with no learning, so they don't all
+    # start (and time out) together
     env.episode_length_buf = torch.randint(
         0, env.max_episode_length, (env.num_envs,), device=env.device, generator=env.gen
     )
@@ -98,7 +86,8 @@ def warm_up(env, policy, normalizer):
 
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    # settings
+    ap = argparse.ArgumentParser(description="Train a racing policy with PPO.")
     ap.add_argument("--name", default="run")
     ap.add_argument("--minutes", type=float, help="wall time budget (default 10, none with --updates)")
     ap.add_argument("--updates", type=int, help="stop after this update, model_<N>.pt is the last")
@@ -115,7 +104,7 @@ def main():
     ap.add_argument("--from", dest="start_from", help="checkpoint to carry on training from")
     ap.add_argument("--gamma", type=float, default=PPO_SETTINGS["gamma"], help="discount factor")
     args = ap.parse_args()
-    # an update count compares runs better than wall time, which moves with whatever else the GPU is doing
+    # update count beats wall time for comparing runs, wall time moves with whatever else the GPU does
     if args.minutes is not None:
         budget = args.minutes
     elif args.updates is not None:
@@ -124,6 +113,7 @@ def main():
         budget = 10.0
     ppo_settings = {**PPO_SETTINGS, "gamma": args.gamma}
 
+    # envs
     device = "cuda"
     torch.manual_seed(args.seed)
     drone = replace(DroneParams(), wear_rate=args.wear_rate, wear_exponent=args.wear_exponent)
@@ -131,6 +121,7 @@ def main():
     env = RaceEnv(args.envs, cfg, device=device, seed=args.seed)
     eval_env = RaceEnv(args.eval_envs, cfg, device=device, seed=EVAL_SEED)
 
+    # run folder
     run = REPO / "runs" / f"{datetime.now():%Y-%m-%d_%H%M}_{args.name}"
     (run / "checkpoints").mkdir(parents=True, exist_ok=False)
     config = {
@@ -152,6 +143,7 @@ def main():
     }
     (run / "config.json").write_text(json.dumps(config, indent=2))
 
+    # policy and PPO
     obs, _ = env.get_observations()
     policy = BoundedActorCritic(
         obs.shape[1], obs.shape[1], env.num_actions, entropy_coef=PPO_SETTINGS["entropy_coef"], **POLICY
@@ -161,7 +153,7 @@ def main():
     ppo.init_storage("rl", env.num_envs, STEPS_PER_ENV, [obs.shape[1]], [obs.shape[1]], [env.num_actions])
     it = 0
     if args.start_from:
-        # carry on from a saved model: weights, observation normaliser, optimiser, update count
+        # carry on from a checkpoint: weights, normaliser, optimiser, update count
         ckpt = torch.load(args.start_from, map_location=device, weights_only=False)
         policy.load_state_dict(ckpt["policy"])
         normalizer.load_state_dict(ckpt["normalizer"])
@@ -169,7 +161,7 @@ def main():
         ppo.learning_rate = ppo.optimizer.param_groups[0]["lr"]  # the adaptive rate it reached, not 1e-3
         it = ckpt["iteration"]
         if "env" in ckpt:
-            # the races in progress and the random number streams, so it carries on mid-race
+            # races in progress and the random streams, so it carries on mid-race
             env.load_state_dict(ckpt["env"])
             torch.set_rng_state(ckpt["rng"]["cpu"].cpu())
             torch.cuda.set_rng_state(ckpt["rng"]["cuda"].cpu())
@@ -181,12 +173,13 @@ def main():
         config["started_from"] = {"checkpoint": args.start_from, "iteration": it, "races": races}
         (run / "config.json").write_text(json.dumps(config, indent=2))
 
+    # logs
     updates_log, eval_log = CsvLog(run / "updates.csv"), CsvLog(run / "eval.csv")
     episodes_log = CsvLog(run / "episodes.csv.gz", compress=True)
     until = f"update {args.updates}" if args.updates is not None else f"{budget} min"
     print(f"run: {run}\nobs {obs.shape[1]}, envs {args.envs}, until {until}", flush=True)
 
-    # done = updates finished, so --from carries on at the next one
+    # done = updates finished, so --from picks up at the next one
     def save(name, done):
         torch.save(
             {
@@ -201,6 +194,7 @@ def main():
             run / "checkpoints" / name,
         )
 
+    # training loop
     obs = normalizer(obs)
     start = time.time()
     while time.time() - start < budget * 60 and (args.updates is None or it <= args.updates):
@@ -226,6 +220,7 @@ def main():
         losses = ppo.update()
         t2 = time.time()
 
+        # this update's logs
         eps = env.pop_episodes()
         for row in eps.tolist():
             episodes_log.write({"iteration": it, **dict(zip(EPISODE_COLUMNS, row))})
@@ -247,6 +242,7 @@ def main():
         }
         updates_log.write(row)
 
+        # test and save
         if it % args.eval_every == 0:
             ev = evaluate(policy, normalizer, eval_env, EVAL_SEED)
             eval_log.write(

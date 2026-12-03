@@ -1,12 +1,7 @@
-"""Endless random gate courses, made in a batch (one per env). Sim axes: z up, metres.
-
-Every gate is at a random spot in the box (kept PADDING in from the walls, floor and ceiling) and
-rolled to a random angle. It faces the gate before it: you fly through it heading away from the
-last one, so you always arrive at the front, never have to turn round a gate, and the course is
-random but smooth. That can be steeply up or down. The first gate faces a random way and the drone
-starts straight in front of it. A gate sits at least MIN_GATE_GAP from the other gates, which also
-means two gates can never overlap. Only a few gates exist at a time; passing one makes a new one.
-"""
+# Endless random gate courses, one per env. Sim axes, z up, metres.
+#
+# Each gate: random spot and roll in the box, facing the gate before it (so you always arrive at its
+# front), at least MIN_GATE_GAP from the others. Only AHEAD exist at a time, passing one makes a new one.
 
 import torch
 
@@ -27,8 +22,8 @@ def unit(v):
     return v / v.norm(dim=-1, keepdim=True).clamp(min=1e-6)
 
 
+# Is p (..., 3) at least margin inside the box (floor and ceiling too)?
 def in_box(p, margin):
-    """Is p (..., 3) at least margin inside the box (floor and ceiling too)?"""
     return (
         (p[..., :2].abs() <= BOX_HALF - margin).all(-1)
         & (p[..., 2] >= margin)
@@ -36,22 +31,13 @@ def in_box(p, margin):
     )
 
 
+# A new gate per env, MIN_GATE_GAP from every gate in others (n, k, 3). Returns centre,
+# direction (the way through) and across (one side), each (n, 3).
 def random_gate(others, generator, start_back=None, prev=None):
-    """One new gate per env, at least MIN_GATE_GAP from every gate in others (n, k, 3).
-
-    Draws TRIES gates at once and keeps the first that follows the rules: same as redrawing
-    until one fits, but with no loop, so the GPU never waits. If none fit (rare), the one
-    furthest from the others is used (for a first gate: the first one drawn).
-
-    prev (n, 3): the gate before it. The new gate faces it (way through = from prev to the new
-    centre). Without prev, a random facing: a course's first gate.
-
-    start_back (n,) is for a course's first gate: the drone starts that far in front of it, so
-    that point has to be in the box too.
-
-    Returns centre, direction (the way through) and across (along one side of the square),
-    each (n, 3).
-    """
+    # draws TRIES at once and keeps the first that fits: like redrawing till one fits, but no loop,
+    # so no GPU waits. None fit (rare): the furthest one.
+    # prev: the gate before, the new one faces it. No prev = random facing, a course's first gate.
+    # start_back: first gate only, the drone starts that far in front so that has to be in the box
     n, k, device = others.shape[0], others.shape[1], others.device
     shape = (n, TRIES, 3)
 
@@ -86,8 +72,8 @@ def random_gate(others, generator, start_back=None, prev=None):
     return tuple(t.gather(1, take).squeeze(1) for t in (centre, direction, across))
 
 
+# A course's first AHEAD gates. Returns centres, directions, acrosses, each (n, AHEAD, 3).
 def first_gates(generator, start_back, n, device):
-    """A course's first AHEAD gates. Returns centres, directions, acrosses, each (n, AHEAD, 3)."""
     gates = [random_gate(torch.zeros(n, 0, 3, device=device), generator, start_back)]
     for _ in range(AHEAD - 1):
         so_far = torch.stack([g[0] for g in gates], dim=1)
@@ -95,9 +81,8 @@ def first_gates(generator, start_back, n, device):
     return tuple(torch.stack(parts, dim=1) for parts in zip(*gates))
 
 
+# (passed, hit_frame), both bool (n,), for this step. Going through backwards counts for nothing.
 def check_gate(prev_pos, pos, centre, direction, across):
-    """Did the drone cross the gate's plane (going the right way) this step, and where?
-    Returns (passed, hit_frame), both bool (n,). Going through backwards counts for nothing."""
     before = ((prev_pos - centre) * direction).sum(-1)
     after = ((pos - centre) * direction).sum(-1)
     crossed = (before < 0) & (after >= 0)  # front to back, the right way

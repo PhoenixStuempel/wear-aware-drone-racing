@@ -1,4 +1,4 @@
-"""Vehicle and sim settings. SI units. World is z up, body is x forward, y left, z up."""
+# Vehicle and sim settings. SI units. World is z up, body is x forward, y left, z up.
 
 import math
 from dataclasses import dataclass

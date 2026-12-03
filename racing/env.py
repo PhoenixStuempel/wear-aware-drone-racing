@@ -1,10 +1,6 @@
-"""Gate race environment, many races at once on the GPU. Follows RSL-RL's VecEnv interface.
-
-A race is 20 s on an endless random course: as many gates as it can pass. The drone starts
-hovering a few metres in front of the first gate, and the episode ends at the 20 s mark or on a
-crash.
-Reward has no wear term on purpose.
-"""
+# Gate race env, many races at once on the GPU (RSL-RL's VecEnv interface). A race is 20 s on
+# an endless random course, as many gates as it can, and ends at 20 s or on a crash.
+# No wear term in the reward, on purpose.
 
 from dataclasses import asdict, dataclass, field
 
@@ -38,9 +34,9 @@ class RaceConfig:
     def to_dict(self):
         return asdict(self)
 
+    # Back from to_dict (eg out of a checkpoint).
     @classmethod
     def from_dict(cls, saved):
-        """Back from to_dict (eg out of a checkpoint)."""
         saved = dict(saved)
         drone = dict(saved.pop("drone"))
         drone["inertia"] = tuple(drone["inertia"])
@@ -68,9 +64,8 @@ OBS_SPEED = 5.0  # m/s
 OBS_RATE = 10.0  # rad/s
 
 
+# Where passed, drop the window's first gate and put new on the end.
 def move_on(window, new, passed):
-    """Where passed (n,) is True, drop the window's first gate and put new (n, 3) on the end.
-    window is (n, AHEAD, 3)."""
     moved = torch.cat((window[:, 1:], new.unsqueeze(1)), dim=1)
     return torch.where(passed.view(-1, 1, 1), moved, window)
 
@@ -104,8 +99,7 @@ class RaceEnv(VecEnv):
         self.ep_spin_max = torch.zeros(n, **t)
         self.ep_high_sum = torch.zeros(n, **t)  # share of motors above HIGH_SPEED, summed over steps
         self._finished = []  # per-step snapshots of episodes that ended, pulled once per rollout
-        # with record on, the state and the next two gates from each step before any reset, so a
-        # race's last step can still be seen (live view, and the pacing numbers in evaluate)
+        # record: keep each step's state and gates from before any reset (live view, test pacing)
         self.record = False
         self.last_state = None
         self.last_gates = None
@@ -132,9 +126,7 @@ class RaceEnv(VecEnv):
         self.episode_length_buf += 1
         pos = d.position
 
-        # next gate (the only solid one). Passing it moves the window on and adds a new random
-        # gate at the end, away from the ones in the window (the one just passed included) and
-        # facing the last one
+        # next gate, the only solid one. Passing it moves the window on, new random gate on the end
         centre = self.gate_pos[:, 0]
         passed, hit_frame = check_gate(prev_pos, pos, centre, self.gate_dir[:, 0], self.gate_across[:, 0])
         new_pos, new_dir, new_across = random_gate(self.gate_pos, self.gen, prev=self.gate_pos[:, -1])
@@ -143,15 +135,14 @@ class RaceEnv(VecEnv):
         self.gate_across = move_on(self.gate_across, new_across, passed)
         self.gates_passed += passed.long()
 
-        # crashes, and the end of the race
+        # crashes and the end of the race
         bad = ~torch.isfinite(d.state).all(dim=1)
         floor = pos[:, 2] < FLOOR
         wall = (pos[:, :2].abs() > BOX_HALF).any(dim=1) | (pos[:, 2] > 2 * BOX_HALF)
         crashed = bad | floor | wall | hit_frame
         done = crashed | (self.episode_length_buf >= self.max_episode_length)
 
-        # reward terms. Progress uses the distance to the gate that was next before this step,
-        # so passing a gate doesn't make the distance jump
+        # reward. progress uses the gate that was next before this step, so passing one doesn't jump
         terms = torch.stack(
             (
                 weights.progress * (self.prev_dist - (centre - pos).norm(dim=-1)),
@@ -164,7 +155,7 @@ class RaceEnv(VecEnv):
         terms = torch.nan_to_num(terms)  # a NaN drone still has to give PPO a number
         reward = terms.sum(1).clamp(-weights.clamp, weights.clamp)
 
-        # bookkeeping for the logs
+        # logs
         spin = d.body_rate[:, 2].abs().nan_to_num()
         self.ep_terms += terms
         self.ep_speed_sum += d.velocity.norm(dim=-1).nan_to_num()
@@ -187,25 +178,23 @@ class RaceEnv(VecEnv):
         self.prev_action = actions
         self.prev_dist = (self.gate_pos[:, 0] - pos).norm(dim=-1).nan_to_num()
 
-        # ended races start again straight away. No time_outs for PPO: the time limit is the real
-        # end of a race (and the agent sees the time left), not a cut-off to bootstrap through
+        # ended races restart straight away. No time_outs: 20 s is a real end (the agent sees the
+        # time left), nothing to bootstrap through
         self._reset(done)
         self.obs = self._observe()
         return self.obs, reward, done.long(), {"observations": {}}
 
     # --- saving and resuming ------------------------------------------------------------
 
-    # everything that changes as the races go, besides the drones themselves: the races, the last
-    # step's numbers the next step needs, and the logs' running sums
+    # what changes as races go besides the drones: the races, last step's numbers, the log sums
     SAVED = (
         ["gate_pos", "gate_dir", "gate_across", "gates_passed", "episode_length_buf"]
         + ["prev_action", "prev_dist", "obs"]
         + ["ep_terms", "ep_speed_sum", "ep_command_sum", "ep_spin_sum", "ep_spin_max", "ep_high_sum"]
     )
 
+    # Races in progress, so a resumed run carries on mid-race (not every drone restarting at once).
     def state_dict(self):
-        """Every race in progress, so a resumed run carries on mid-race. Without it all the drones
-        would restart together, and their races would end together too."""
         saved = {k: getattr(self, k).clone() for k in self.SAVED}
         saved["drones"] = self.drones.state.clone()
         saved["gen"] = self.gen.get_state()
@@ -220,18 +209,16 @@ class RaceEnv(VecEnv):
 
     # --- internals ----------------------------------------------------------------------
 
+    # New course and drone where mask is True. Made for every env and blended in, so no GPU waits.
     def _reset(self, mask):
-        """Fresh course and drone for every env where mask is True. Everything is computed for
-        all envs and blended with torch.where, so nothing waits on the GPU."""
         n, dev = self.num_envs, self.device
 
-        # a fresh course. The drone hovers start_distance in front of the first gate, on the line
-        # through it, nose turned towards it (level, so for a gate facing up it's just below)
+        # new course, drone hovering start_distance in front of the first gate, nose towards it
         lo, hi = self.cfg.start_distance
         back = lo + (hi - lo) * torch.rand(n, device=dev, generator=self.gen)
         centres, direction, across = first_gates(self.gen, back, n, dev)
         spawn = centres[:, 0] - back.unsqueeze(1) * direction[:, 0]
-        # first_gates already keeps this in the box, the clamp is for the rare gate that couldn't
+        # first_gates keeps this in the box already, clamp for the rare one that couldn't
         spawn[:, :2] = spawn[:, :2].clamp(-BOX_HALF + 0.5, BOX_HALF - 0.5)
         spawn[:, 2] = spawn[:, 2].clamp(START_MARGIN, 2 * BOX_HALF - 0.5)
         z_axis = torch.zeros(n, 3, device=dev)
@@ -256,12 +243,10 @@ class RaceEnv(VecEnv):
         self.ep_spin_max = torch.where(mask, 0.0, self.ep_spin_max)
         self.ep_high_sum = torch.where(mask, 0.0, self.ep_high_sum)
 
+    # 29 numbers (33 with the sensor), roughly -1 to 1.
     def _observe(self):
-        """29 numbers (33 with the wear sensor), all roughly in [-1, 1]. Gate and velocity
-        vectors are in the drone's body frame, so the same skill works whichever way the course
-        faces."""
         d = self.drones
-        to_body = quat.to_matrix(d.quat).transpose(1, 2)  # world -> body
+        to_body = quat.to_matrix(d.quat).transpose(1, 2)  # world -> body, so any course direction looks alike
 
         def body(v):
             return (to_body @ v.unsqueeze(-1)).squeeze(-1)
@@ -284,8 +269,8 @@ class RaceEnv(VecEnv):
             parts.append(d.life)
         return torch.nan_to_num(torch.cat(parts, dim=1)).clamp(-10.0, 10.0)
 
+    # This step's episode rows (which ones ended gets sorted out later, so no GPU sync here).
     def _snapshot(self, done, why):
-        """Keep this step's ending episodes (masked later, so no GPU sync here)."""
         length = self.episode_length_buf.float().clamp(min=1)
         life = self.drones.life
         row = {
@@ -305,12 +290,11 @@ class RaceEnv(VecEnv):
             "high_speed": self.ep_high_sum / length,
         }
         assert list(row) == EPISODE_COLUMNS
-        # done goes in front so pop_episodes can keep only the rows that ended
+        # done in front so pop_episodes can keep the ones that ended
         self._finished.append(torch.stack([done.float(), *row.values()], dim=1))
 
+    # Episodes that ended since the last call, on the CPU. One GPU sync, so once per rollout.
     def pop_episodes(self):
-        """Every episode that ended since the last call, as a (k, len(EPISODE_COLUMNS)) CPU
-        tensor. One GPU sync, call it once per rollout."""
         if not self._finished:
             return torch.zeros(0, len(EPISODE_COLUMNS))
         rows = torch.cat(self._finished)

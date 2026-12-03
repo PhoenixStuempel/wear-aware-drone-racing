@@ -1,4 +1,4 @@
-"""Batched quaternion helpers. Quaternions are (..., 4) as w, x, y, z and map body to world."""
+# Batched quaternion helpers. Quaternions are (..., 4) as w, x, y, z and map body to world.
 
 import torch
 

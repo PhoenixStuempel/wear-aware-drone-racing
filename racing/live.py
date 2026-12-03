@@ -1,13 +1,6 @@
-"""Watch a trained policy race, live: one drone on endless random courses, a new race straight
-after each one ends. Serves the viewer too, and opens it in Chrome.
-
-    python -m racing.live runs/<run>
-    python -m racing.live runs/<run> --checkpoint model_400.pt --port 8001
-
-The page asks for sim steps as they fall due (50 a second) and draws the drone between them.
-Its settings can switch wear on and off and change the race length, for watching, not science:
-they start at what the policy was trained on. It also shows the run's test results as graphs.
-"""
+# Watch a trained policy race live in the viewer, a new race straight after each one ends.
+#
+# python -m racing.live models/baseline_nowear --checkpoint model_6500.pt
 
 import argparse
 import csv
@@ -37,10 +30,8 @@ DEFAULT_WEAR_RATE = 0.05
 MAX_STEPS = 5  # sim steps per request, MAX_ASK in viewer/live.js
 
 
+# Update number for the page, from the name when it has one (model_N.pt stores N + 1 inside).
 def checkpoint_iteration(run, checkpoint):
-    """The update a checkpoint was saved at, for the page. The name comes first: model_N.pt holds
-    the updates finished, N + 1 (the committed model_6500.pt is older and holds 6500). Only a
-    name like model_final.pt is read for its number."""
     m = re.fullmatch(r"model_(\d+)\.pt", checkpoint)
     if m:
         return int(m.group(1))
@@ -48,9 +39,8 @@ def checkpoint_iteration(run, checkpoint):
     return int(ckpt["iteration"])
 
 
+# eval.csv for the viewer's graphs, None if there's none yet. Read fresh, so a live run grows.
 def training_history(run):
-    """The run's test results (eval.csv) for the viewer's graphs, or None if it has none yet.
-    Read fresh each time, so a run still training keeps growing."""
     path = run / "eval.csv"
     if not path.exists():
         return None
@@ -70,11 +60,11 @@ def rounded(v):
     return [round(x, 3) for x in v]
 
 
+# The live race. step() is called from the web server's threads, so it's locked.
 class Race:
-    """The live race. step() is called from the web server's threads, so it's locked."""
-
     def __init__(self, policy, normalizer, cfg):
         self.policy, self.normalizer, self.cfg = policy, normalizer, cfg
+        # the page's settings, for watching not results. They start at what it trained on
         self.settings = {
             "wear": cfg.drone.wear_rate > 0,
             "rate": cfg.drone.wear_rate or DEFAULT_WEAR_RATE,  # used while wear is on
@@ -97,9 +87,8 @@ class Race:
         self.env.record = True  # so the last frame of a race is from before the reset
         self.obs, _ = self.env.get_observations()
 
+    # Wear on/off, wear rate (0 to 1), race length (2 to 120 s). Starts a new race.
     def configure(self, wear=None, seconds=None, rate=None):
-        """Change wear on/off, the wear rate (0 to 1) or the race length (2 to 120 s). Starts a
-        new race."""
         with self.lock:
             if wear is not None:
                 self.settings["wear"] = bool(wear)
@@ -140,7 +129,6 @@ class Race:
                     "life": [round(v, 4) for v in s[LIFE]],
                     "spin": round(s[RATE][2], 3),  # yaw rate, rad/s
                     "settings": dict(self.settings),
-                    # the next two gates: centre, way through, and one side (so the viewer can roll it)
                     "gates": [
                         {"c": rounded(c), "d": rounded(d), "a": rounded(a)}
                         for c, d, a in zip(centres, dirs, acrosses)
@@ -207,7 +195,7 @@ class LiveFiles(ViewerFiles):
 
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap = argparse.ArgumentParser(description="Watch a trained policy race live in the viewer.")
     ap.add_argument("run", type=Path)
     ap.add_argument("--checkpoint", default="model_final.pt")
     ap.add_argument("--port", type=int, default=8000)

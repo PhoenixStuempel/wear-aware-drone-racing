@@ -1,9 +1,6 @@
-"""Training curves for a run, as PNGs in runs/<run>/plots/.
-
-    python -m racing.plot runs/2026-11-26_2200_endless
-
-One y axis per chart, so measures with different scales get their own panel.
-"""
+# Training curves for a run, PNGs in runs/<run>/plots/. One y axis per chart.
+#
+# python -m racing.plot runs/<run>
 
 import csv
 import json
@@ -67,9 +64,8 @@ def finish(ax, title, ylabel=None):
         ax.set_ylabel(ylabel)
 
 
+# A column from updates.csv and its eval_ twin from eval.csv, on one panel.
 def train_and_test(ax, up, ev, column, title, ylabel=None, scale=1.0):
-    """One column from training (updates.csv) and the same from the tests (eval.csv, eval_ in
-    front), on one panel."""
     ax.plot(millions(up["env_steps"]), [v * scale for v in up[column]], color=TRAIN, label="training")
     ax.plot(millions(ev["env_steps"]), [v * scale for v in ev[f"eval_{column}"]], color=EVAL, label="test")
     finish(ax, title, ylabel)

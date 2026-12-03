@@ -1,8 +1,7 @@
-"""The env against a recording of itself, so a tidy-up that changes results gets caught. Re-record
-only when a change is meant to change results:
-
-    python -m tests.test_golden
-"""
+# The env against a recording of itself, so a tidy-up that changes results gets caught. Re-record
+# only when a change is meant to change results:
+#
+#     python -m tests.test_golden
 
 from dataclasses import replace
 from pathlib import Path
