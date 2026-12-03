@@ -67,6 +67,15 @@ def finish(ax, title, ylabel=None):
         ax.set_ylabel(ylabel)
 
 
+def train_and_test(ax, up, ev, column, title, ylabel=None, scale=1.0):
+    """One column from training (updates.csv) and the same from the tests (eval.csv, eval_ in
+    front), on one panel."""
+    ax.plot(millions(up["env_steps"]), [v * scale for v in up[column]], color=TRAIN, label="training")
+    ax.plot(millions(ev["env_steps"]), [v * scale for v in ev[f"eval_{column}"]], color=EVAL, label="test")
+    finish(ax, title, ylabel)
+    ax.legend(loc="upper left")
+
+
 def plot_run(run):
     up, ev = read(run / "updates.csv"), read(run / "eval.csv")
     seconds = json.loads((run / "config.json").read_text())["race"]["episode_seconds"]
@@ -81,12 +90,9 @@ def plot_run(run):
     ax.plot(xe, ev["eval_mean_return"], color=EVAL, label="test (mean action, fixed courses)")
     finish(ax, "Return per episode")
     ax.legend(loc="lower right")
-    ax = axes[1]
-    ax.plot(x, up["mean_gates"], color=TRAIN, label="training")
-    ax.plot(xe, ev["eval_mean_gates"], color=EVAL, label="test")
-    finish(ax, f"Gates passed per {seconds:g} s race")
-    ax.legend(loc="upper left")
+    train_and_test(axes[1], up, ev, "mean_gates", f"Gates passed per {seconds:g} s race")
     ax = axes[2]
+    # END_NAMES in racing/env.py, not imported so this file needs only matplotlib. nan left out
     ends = ["timeout", "floor", "wall", "gate_frame", "wrong_way"]
     names = [f"flew the full {seconds:g} s", "hit floor", "hit wall", "hit gate frame", "went in backwards"]
     # going in backwards was a crash only in a few runs on Nov 27, the others have no such column
@@ -108,7 +114,7 @@ def plot_run(run):
 
     # reward broken into its terms (training episodes)
     fig, ax = plt.subplots(figsize=(7, 4), constrained_layout=True)
-    terms = ["progress", "gate", "action_rate", "crash"]
+    terms = ["progress", "gate", "action_rate", "crash"]  # REWARD_TERMS in racing/env.py
     for k, t in enumerate(terms):
         ax.plot(x, up[f"r_{t}"], color=SLOTS[k], label=t.replace("_", " "))
     ax.axhline(0, color=INK_SOFT, lw=0.8)
@@ -119,19 +125,9 @@ def plot_run(run):
 
     # flying: speed, motor use, spin
     fig, axes = plt.subplots(1, 3, figsize=(14, 3.6), constrained_layout=True)
-    axes[0].plot(x, up["mean_speed"], color=TRAIN, label="training")
-    axes[0].plot(xe, ev["eval_mean_speed"], color=EVAL, label="test")
-    finish(axes[0], "Mean speed", "m/s")
-    axes[0].legend(loc="upper left")
-    axes[1].plot(x, up["mean_command"], color=TRAIN, label="training")
-    axes[1].plot(xe, ev["eval_mean_command"], color=EVAL, label="test")
-    finish(axes[1], "Mean motor command", "fraction of max rotor speed")
-    axes[1].legend(loc="upper left")
-    rev = 1 / (2 * math.pi)
-    axes[2].plot(x, [v * rev for v in up["mean_spin"]], color=TRAIN, label="training")
-    axes[2].plot(xe, [v * rev for v in ev["eval_mean_spin"]], color=EVAL, label="test")
-    finish(axes[2], "Mean spin (yaw rate)", "rev/s")
-    axes[2].legend(loc="upper left")
+    train_and_test(axes[0], up, ev, "mean_speed", "Mean speed", "m/s")
+    train_and_test(axes[1], up, ev, "mean_command", "Mean motor command", "fraction of max rotor speed")
+    train_and_test(axes[2], up, ev, "mean_spin", "Mean spin (yaw rate)", "rev/s", scale=1 / (2 * math.pi))
     fig.savefig(out / "flying.png", dpi=160)
     plt.close(fig)
 
