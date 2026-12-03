@@ -5,7 +5,7 @@ from dataclasses import replace
 import pytest
 import torch
 
-from racing.course import AHEAD, MIN_GATE_GAP, PADDING, check_gate, first_gates, in_box, random_gate
+from racing.course import AHEAD, MIN_GATE_GAP, PADDING, START_MARGIN, check_gate, first_gates, in_box, random_gate
 from racing.env import END_NAMES, EPISODE_COLUMNS, RaceConfig, RaceEnv
 from racing.train import POLICY, BoundedActorCritic, episode_stats
 from sim.params import DroneParams
@@ -82,7 +82,7 @@ def test_courses_follow_the_rules():
     pos, dirs, across = (torch.stack(x, dim=1) for x in (pos, dirs, across))
 
     assert in_box(pos, PADDING - 1e-6).all()
-    assert in_box(pos[:, 0] - back.unsqueeze(1) * dirs[:, 0], 0.8 - 1e-6).float().mean() > 0.999  # start
+    assert in_box(pos[:, 0] - back.unsqueeze(1) * dirs[:, 0], START_MARGIN - 1e-6).float().mean() > 0.999  # start
     ones = torch.ones(n, 30)
     assert torch.allclose(dirs.norm(dim=-1), ones, atol=1e-5)
     assert torch.allclose(across.norm(dim=-1), ones, atol=1e-5)

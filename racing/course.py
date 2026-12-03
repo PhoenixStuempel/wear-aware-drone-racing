@@ -15,6 +15,7 @@ PADDING = 1.5  # m, gate centres stay this far from the walls, floor and ceiling
 MIN_GATE_GAP = 2.5  # m between gate centres. Over 2.12 (two frame corners touching) so no overlaps
 AHEAD = 3  # gates kept ahead of the drone
 TRIES = 32  # random gates drawn at once per env, the first one that follows the rules is used
+START_MARGIN = 0.8  # m, the drone's start point stays this far inside the box
 
 # gate size, matches viewer/gates.js. The drone counts as a point plus DRONE_RADIUS
 GATE_OPEN_HALF = 0.6  # m, half the opening
@@ -77,7 +78,7 @@ def random_gate(others, generator, start_back=None, prev=None):
         nearest = torch.zeros(n, TRIES, device=device)
         ok = torch.ones(n, TRIES, dtype=torch.bool, device=device)
     if start_back is not None:
-        ok &= in_box(centre - start_back.view(n, 1, 1) * direction, 0.8)
+        ok &= in_box(centre - start_back.view(n, 1, 1) * direction, START_MARGIN)
 
     # first try that's ok (argmax picks the first of equal values), else the furthest one
     pick = torch.where(ok, torch.inf, nearest).argmax(dim=1)

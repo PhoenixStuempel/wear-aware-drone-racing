@@ -25,7 +25,7 @@ from dataclasses import replace
 import torch
 from rsl_rl.modules import ActorCritic, EmpiricalNormalization
 
-from racing.env import END_NAMES, RaceConfig, RaceEnv
+from racing.env import END_NAMES, EPISODE_COLUMNS, RaceConfig, RaceEnv
 from sim.drones import LIFE, POS, QUAT, RATE
 from sim.params import DroneParams
 from viewer.serve import VIEWER_DIR, ViewerFiles, open_in_chrome
@@ -152,10 +152,10 @@ class Race:
                 steps, gates = int(self.env.episode_length_buf[0]), int(self.env.gates_passed[0])
                 ended = self.env.pop_episodes()  # also stops the env's episode buffer growing
                 if done[0]:
-                    row = ended[0].tolist()  # env, end, steps, gates, ...
-                    steps, gates = int(row[2]), int(row[3])  # the env has already reset, so from here
+                    row = dict(zip(EPISODE_COLUMNS, ended[0].tolist()))
+                    steps, gates = int(row["steps"]), int(row["gates"])  # the env has already reset, so from here
                     frame["end"] = {
-                        "why": END_NAMES[int(row[1])],
+                        "why": END_NAMES[int(row["end"])],
                         "gates": gates,
                         "seconds": self.settings["seconds"],
                     }
