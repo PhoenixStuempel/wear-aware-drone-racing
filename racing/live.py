@@ -32,17 +32,15 @@ from viewer.serve import VIEWER_DIR, ViewerFiles, open_in_chrome
 # one drone is quicker on the CPU: on the GPU each step is ~15 ms of launch overhead whatever
 # the batch size, too close to the 20 ms a step has at 50 Hz
 DEVICE = "cpu"
-DEFAULT_WEAR_RATE = (
-    0.05  # life lost per second at full rotor speed. A no-wear racer fails about halfway at this
-)
-
-
-def rounded(v):
-    return [round(x, 3) for x in v]
+# life lost per second at full rotor speed. A no-wear racer fails about halfway at this
+DEFAULT_WEAR_RATE = 0.05
+MAX_STEPS = 5  # sim steps per request, MAX_ASK in viewer/live.js
 
 
 def checkpoint_iteration(run, checkpoint):
-    """The update a checkpoint was saved at: from the name (model_6500.pt), else from the file."""
+    """The update a checkpoint was saved at, for the page. The name comes first: model_N.pt holds
+    the updates finished, N + 1 (the committed model_6500.pt is older and holds 6500). Only a
+    name like model_final.pt is read for its number."""
     m = re.fullmatch(r"model_(\d+)\.pt", checkpoint)
     if m:
         return int(m.group(1))
@@ -67,6 +65,10 @@ def training_history(run):
     }
 
 
+def rounded(v):
+    return [round(x, 3) for x in v]
+
+
 class Race:
     """The live race. step() is called from the web server's threads, so it's locked."""
 
@@ -79,7 +81,7 @@ class Race:
             "seconds": cfg.episode_seconds,
             "default_seconds": cfg.episode_seconds,  # what it was trained on
         }
-        self.race = 0
+        self.number = 0  # races so far
         self.cut_short = None  # end record for a race stopped by a settings change
         self.lock = threading.Lock()
         self._new_env()
@@ -105,10 +107,21 @@ class Race:
             if seconds is not None:
                 self.settings["seconds"] = min(max(float(seconds), 2.0), 120.0)
             self.cut_short = {"why": "restarted", "gates": int(self.env.gates_passed[0])}
-            self.race += 1
+            self.number += 1
             self._new_env()
             return dict(self.settings)
 
+    # One frame per sim step, the JSON viewer/live.js reads. Sim axes, z up.
+    #   race       race number, from 0
+    #   p, q       position (m) and attitude quaternion (w x y z)
+    #   a          the policy's four motor commands, -1 to 1
+    #   life       each motor's life, 1 = new
+    #   spin       yaw rate, rad/s
+    #   settings   what configure() set
+    #   gates      the next two: c centre, d the way through, a one side (its roll)
+    #   t, passed  seconds into this race, gates passed so far
+    #   end        on a race's last step only: why it ended, gates, race length
+    #   cut        after a settings change only: the race it stopped
     @torch.no_grad()
     def step(self, count):
         frames = []
@@ -119,10 +132,10 @@ class Race:
                 s = self.env.last_state[0].tolist()
                 centres, dirs, acrosses = (g[0].tolist() for g in self.env.last_gates)
                 frame = {
-                    "race": self.race,
+                    "race": self.number,
                     "p": s[POS],
                     "q": s[QUAT],
-                    "a": [round(v, 3) for v in action[0].tolist()],
+                    "a": rounded(action[0].tolist()),
                     "life": [round(v, 4) for v in s[LIFE]],
                     "spin": round(s[RATE][2], 3),  # yaw rate, rad/s
                     "settings": dict(self.settings),
@@ -145,7 +158,7 @@ class Race:
                         "gates": gates,
                         "seconds": self.settings["seconds"],
                     }
-                    self.race += 1
+                    self.number += 1
                 frame["t"] = round(steps / self.cfg.drone.control_hz, 2)  # s into this race
                 frame["passed"] = gates  # gates so far this race
                 frames.append(frame)
@@ -153,6 +166,7 @@ class Race:
 
 
 class LiveFiles(ViewerFiles):
+    # http.server makes a new handler for every request, so what the requests share sits on the class
     race: Race = None
     run: Path = None
     checkpoint: str = None
@@ -181,7 +195,7 @@ class LiveFiles(ViewerFiles):
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
         if self.path == "/live/step":
-            reply = self.race.step(min(max(int(body.get("steps", 1)), 1), 5))
+            reply = self.race.step(min(max(int(body.get("steps", 1)), 1), MAX_STEPS))
         elif self.path == "/live/settings":
             reply = self.race.configure(body.get("wear"), body.get("seconds"), body.get("rate"))
         else:

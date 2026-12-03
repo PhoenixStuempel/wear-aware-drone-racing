@@ -4,7 +4,8 @@ import * as THREE from 'three';
 // draws the drone DELAY steps behind, blended between the two steps either side. Same
 // step(dt) -> { position, quaternion, actions, life, spin } shape as scripted.js. Each step also
 // carries the next two gates, each fully oriented; when they change (a gate passed, or a new race)
-// `changed` is set. `race` has what the race card shows.
+// `changed` is set. `race` has what the race card shows. The frame format is written out above
+// Race.step in racing/live.py.
 
 const HZ = 50; // control_hz in sim/params.py
 const DELAY = 3; // steps (60 ms), so there's nearly always a newer step to blend towards
