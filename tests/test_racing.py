@@ -5,9 +5,19 @@ from dataclasses import replace
 import pytest
 import torch
 
-from racing.course import AHEAD, MIN_GATE_GAP, PADDING, START_MARGIN, check_gate, first_gates, in_box, random_gate
+from racing.course import (
+    AHEAD,
+    MIN_GATE_GAP,
+    PADDING,
+    START_MARGIN,
+    check_gate,
+    first_gates,
+    in_box,
+    random_gate,
+)
 from racing.env import END_NAMES, EPISODE_COLUMNS, RaceConfig, RaceEnv
-from racing.train import POLICY, BoundedActorCritic, episode_stats
+from racing.evaluate import episode_stats
+from racing.policy import POLICY, BoundedActorCritic
 from sim.params import DroneParams
 
 CENTRE = torch.tensor([[0.0, 0.0, 2.0]])

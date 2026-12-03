@@ -1,6 +1,7 @@
 from pathlib import Path
 
-from racing.live import Race, load_policy
+from racing.live import Race
+from racing.policy import load_policy
 
 MODEL = Path(__file__).resolve().parents[1] / "models" / "baseline_nowear"
 

@@ -15,17 +15,16 @@ import json
 import random
 import re
 import threading
+from dataclasses import replace
 from functools import partial
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from dataclasses import replace
-
 import torch
-from rsl_rl.modules import ActorCritic, EmpiricalNormalization
 
-from racing.env import END_NAMES, EPISODE_COLUMNS, RaceConfig, RaceEnv
+from racing.env import END_NAMES, EPISODE_COLUMNS, RaceEnv
+from racing.policy import load_policy
 from sim.drones import LIFE, POS, QUAT, RATE
 from sim.params import DroneParams
 from viewer.serve import VIEWER_DIR, ViewerFiles, open_in_chrome
@@ -36,19 +35,6 @@ DEVICE = "cpu"
 DEFAULT_WEAR_RATE = (
     0.05  # life lost per second at full rotor speed. A no-wear racer fails about halfway at this
 )
-
-
-def load_policy(run, checkpoint):
-    ckpt = torch.load(run / "checkpoints" / checkpoint, map_location=DEVICE, weights_only=False)
-    config = ckpt["config"]
-    num_obs = ckpt["normalizer"]["_mean"].shape[-1]
-    policy = ActorCritic(num_obs, num_obs, 4, **config["policy"])
-    policy.load_state_dict(ckpt["policy"])
-    normalizer = EmpiricalNormalization(shape=[num_obs])
-    normalizer.load_state_dict(ckpt["normalizer"])
-    policy.eval()
-    normalizer.eval()
-    return policy, normalizer, RaceConfig.from_dict(config["race"])
 
 
 def rounded(v):
