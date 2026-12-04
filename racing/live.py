@@ -1,6 +1,6 @@
 # Watch a trained policy race live in the viewer, a new race straight after each one ends.
 #
-# python -m racing.live models/baseline_nowear --checkpoint model_6500.pt
+#     python -m racing.live models/sensor_wear/seed2 --checkpoint model_12000.pt
 
 import argparse
 import csv

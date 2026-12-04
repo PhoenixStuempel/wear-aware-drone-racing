@@ -3,7 +3,7 @@ from pathlib import Path
 from racing.live import Race
 from racing.policy import load_policy
 
-MODEL = Path(__file__).resolve().parents[1] / "models" / "baseline_nowear"
+MODEL = Path(__file__).resolve().parents[1] / "models" / "baseline_nowear_g995"
 
 
 def test_committed_model_flies_in_the_viewer():

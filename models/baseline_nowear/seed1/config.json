@@ -1,0 +1,93 @@
+{
+  "args": {
+    "name": "baseline_nowear_g999_seed1",
+    "minutes": null,
+    "updates": 12000,
+    "envs": 4096,
+    "seed": 1,
+    "wear_rate": 0.0,
+    "wear_sensor": false,
+    "wear_exponent": 5.0,
+    "eval_every": 50,
+    "eval_envs": 512,
+    "save_every": 100,
+    "start_from": null,
+    "gamma": 0.999
+  },
+  "race": {
+    "episode_seconds": 20.0,
+    "wear_sensor": false,
+    "action_scale": 0.55,
+    "start_distance": [
+      2.0,
+      4.0
+    ],
+    "drone": {
+      "mass": 0.75,
+      "arm": 0.17,
+      "inertia": [
+        0.0023,
+        0.0023,
+        0.004
+      ],
+      "thrust_to_weight": 5.0,
+      "max_rotor_speed": 2500.0,
+      "torque_per_thrust": 0.016,
+      "rotor_inertia": 1e-05,
+      "motor_tau_up": 0.04,
+      "motor_tau_down": 0.08,
+      "drag": 0.012,
+      "rate_damping": 0.002,
+      "wear_rate": 0.0,
+      "wear_exponent": 5.0,
+      "control_hz": 50,
+      "substeps": 2
+    },
+    "rewards": {
+      "progress": 2.0,
+      "gate": 5.0,
+      "action_rate": -0.005,
+      "crash": -5.0,
+      "clamp": 100.0
+    }
+  },
+  "policy": {
+    "actor_hidden_dims": [
+      128,
+      128
+    ],
+    "critic_hidden_dims": [
+      128,
+      128
+    ],
+    "activation": "elu",
+    "init_noise_std": 0.5
+  },
+  "ppo": {
+    "num_learning_epochs": 5,
+    "num_mini_batches": 4,
+    "clip_param": 0.2,
+    "gamma": 0.999,
+    "lam": 0.95,
+    "value_loss_coef": 1.0,
+    "entropy_coef": 0.005,
+    "learning_rate": 0.001,
+    "max_grad_norm": 1.0,
+    "schedule": "adaptive",
+    "desired_kl": 0.01
+  },
+  "steps_per_env": 24,
+  "bounds_coef": 0.01,
+  "eval_seed": 10000,
+  "git": {
+    "commit": "829e095aeb1411301c5548b7b7b281a2ce6d482b",
+    "dirty": true
+  },
+  "versions": {
+    "python": "3.12.6",
+    "torch": "2.5.1+cu121",
+    "rsl_rl": "2.3.3"
+  },
+  "gpu": "NVIDIA GeForce RTX 2080",
+  "started": "2026-11-30T02:56:16"
+}
